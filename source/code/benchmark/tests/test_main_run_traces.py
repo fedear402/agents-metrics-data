@@ -3,9 +3,11 @@ import importlib.util
 import sys
 from pathlib import Path
 
-SITE = Path(__file__).resolve().parents[2] / "falstuff_site"
+SITE = Path(__file__).resolve().parents[2] / "site"
 sys.path.insert(0, str(SITE))
 import build_run_traces as traces
+
+NO_SCRIPT_AGENT_RUNS = {'logit__luna6__stata__zero_shot__agent__3'}
 
 
 def test_main_response_is_exact_and_primary_is_authoritative(tmp_path):
@@ -22,7 +24,7 @@ def test_main_response_is_exact_and_primary_is_authoritative(tmp_path):
 
 
 def test_main_trace_sample_dimensions():
-    assert set(traces.MODEL_CONFIG) == {'sonnet', 'luna'}
+    assert set(traces.MODEL_CONFIG) == {'sonnet', 'luna', 'haiku', 'luna6', 'opus', 'sol'}
     assert traces.MAX_REPS == 10
     assert traces.EXPECTED_COMBINATIONS == 180
 
@@ -79,8 +81,11 @@ def test_generated_traces_match_every_selected_primary_outcome():
                 observed[combo['positionId']] = combo['pass']
                 # Constrained-agent traces carry the final script we executed; the others
                 # carry the script inside the saved final response.
-                if combo['agency'] == 'tool_loop':
+                # One GPT-6 Luna agent run stopped at its output-token limit before it wrote a script.
+                if combo['agency'] == 'tool_loop' and combo['positionId'] not in NO_SCRIPT_AGENT_RUNS:
                     assert combo['flow']['final']['script']
+                elif combo['agency'] == 'tool_loop':
+                    assert not combo['pass'] and combo['flow']['final']['script'] == ''
                 else:
                     assert combo['flow']['final']['script'] == ''
     assert observed == expected

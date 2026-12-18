@@ -8,7 +8,7 @@ This module must import without numpy/pandas (it runs under the repo uv venv),
 so it uses only the standard library.
 
 Configuration:
-- ``AGENTS_METRICS_API``        base URL (default https://agents-metrics.falstuff.com)
+- ``AGENTS_METRICS_API``        base URL (default https://agents-metrics.lopezfe.de)
 - ``AGENTS_METRICS_WORKER_KEY`` bearer key; when unset, the key is read from
   ``~/.config/agents-metrics-worker.env`` (a ``KEY=...`` line, mode 600).
 """
@@ -23,7 +23,7 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-DEFAULT_BASE_URL = "https://agents-metrics.falstuff.com"
+DEFAULT_BASE_URL = "https://agents-metrics.lopezfe.de"
 WORKER_ENV_FILE = Path.home() / ".config" / "agents-metrics-worker.env"
 ENV_KEY_NAMES = ("AGENTS_METRICS_WORKER_KEY", "KEY")
 REQUEST_TIMEOUT_SECONDS = 60
@@ -210,8 +210,9 @@ class QueueClient:
         return {
             "rows": len(rows),
             "requests": len(responses),
-            "inserted": _sum_key(responses, "inserted"),
-            "exists": _sum_key(responses, "exists"),
+            # /v1/scores answers "upserted" and "error" counts per request.
+            "upserted": _sum_key(responses, "upserted"),
+            "error": _sum_key(responses, "error"),
             "responses": responses,
         }
 

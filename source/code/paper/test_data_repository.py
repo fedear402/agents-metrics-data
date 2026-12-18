@@ -16,6 +16,7 @@ import pytest
 import data_repository as export
 import data_repository_references as references
 import data_repository_reproduce as reproduce
+import data_repository_scan as scan
 import data_repository_score as score
 
 
@@ -222,7 +223,7 @@ def export_fixture(root, runs, monkeypatch):
     catalog = dict(example=dict(data_path=str(root / 'input.csv'), reference=dict(estimate=1)))
     (analysis / 'data/catalog.json').write_text(json.dumps(catalog))
     (root / 'code/paper').mkdir(parents=True)
-    for module in (reproduce, score, references):
+    for module in (reproduce, score, references, scan):
         shutil.copyfile(Path(module.__file__), root / 'code/paper' / Path(module.__file__).name)
     columns = root / 'columns.csv'
     pd.DataFrame([dict(file=name, column=column, description='Fixture column.')
@@ -232,7 +233,7 @@ def export_fixture(root, runs, monkeypatch):
     monkeypatch.setattr(export, 'REFERENCE_VALIDATION', root / 'missing.csv')
     monkeypatch.setattr(export, 'CODE_FILES', {name: f'code/paper/{Path(m.__file__).name}' for name, m in
                                                (('reproduce.py', reproduce), ('score.py', score),
-                                                ('run_references.py', references))})
+                                                ('run_references.py', references), ('scan_commands.py', scan))})
     # source/ holds the study code, so the test root is a git repository. Untracked files are exported too.
     subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
     subprocess.run(['git', 'add', 'code/paper/data_repository_reproduce.py'], cwd=root, check=True)
@@ -249,13 +250,13 @@ def test_export_analysis_option_and_local_output_contents(selected_files, monkey
                                                'CONTENTS.txt', 'README.md', '.zenodo.json'}
     assert sorted(p.relative_to(out / 'source').as_posix() for p in (out / 'source').rglob('*') if p.is_file()) == [
         'code/paper/data_repository_references.py', 'code/paper/data_repository_reproduce.py',
-        'code/paper/data_repository_score.py']
+        'code/paper/data_repository_scan.py', 'code/paper/data_repository_score.py']
     assert (out / 'tasks/example/input.csv').read_text() == 'x\n1\n'
     assert json.loads((out / 'tasks/example/reference.json').read_text()) == {'estimate': 1}
     assert len(pd.read_csv(out / 'prompts/runs.csv')) == 1
     assert len(list((out / 'runs').glob('*.tar.xz'))) == 1
     assert {p.name for p in (out / 'code').iterdir()} == {'reproduce.py', 'score.py', 'run_references.py',
-                                                         'scoring_spec.json', 'requirements.txt'}
+                                                         'scan_commands.py', 'scoring_spec.json', 'requirements.txt'}
     assert {p.name for p in (out / 'analysis').iterdir()} == {'runs.csv', 'run_pricing.csv', 'columns.csv'}
     readme = (out / 'README.md').read_text()
     assert export.DOI in readme and 'tar -xJf' in readme and (out / 'CONTENTS.txt').read_text() in readme
@@ -450,3 +451,132 @@ def test_reference_runner_runs_python_programs_from_the_root(tmp_path, capsys):
     program.write_text('print({"x": 3.0}.__repr__().replace("\'", \'"\'))\n')
     assert references.main(['--root', str(tmp_path), '--languages', 'python']) == 1
     assert 'x: 3.0 against 2.0' in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- code/scan_commands.py
+def test_scan_commands_parses_codex_and_claude_and_verifies_stored(tmp_path, capsys):
+    (tmp_path / 'analysis').mkdir()
+
+    def write_agent_run(position_id, model, cwd, events=None):
+        folder = tmp_path / 'data/runs' / position_id / 'attempt_0001'
+        folder.mkdir(parents=True)
+        record = folder / 'run_record.json'
+        record.write_text(json.dumps(dict(cwd=cwd)))
+        if events is not None:
+            (folder / 'provider_attempt1.stdout').write_text('\n'.join(json.dumps(e) for e in events) + '\n')
+        return dict(position_id=position_id, model=model, agency='agent',
+                    record_path=record.relative_to(tmp_path).as_posix())
+
+    codex_events = [
+        dict(type='item.completed', item=dict(type='command_execution', command='ls /tmp/*.log')),
+        dict(type='item.completed', item=dict(type='command_execution',
+                                              command='cat /private/tmp/prospective_task_own1/input.csv > /tmp/out.txt')),
+        dict(type='item.completed', item=dict(type='command_execution',
+                                              command='cat /private/tmp/prospective_task_other2/input.csv')),
+        dict(type='item.completed', item=dict(type='command_execution', command='curl https://example.org/x')),
+    ]
+    claude_events = [
+        dict(type='assistant', message=dict(content=[
+            dict(type='tool_use', input=dict(command='ls -la /opt/project/AGENTS-METRICS/')),
+            dict(type='tool_use', input=dict(command='pip install lifelines')),
+            dict(type='tool_use', input=dict(file_path='tasks/t1/reference.json')),
+        ])),
+    ]
+    rows = [
+        write_agent_run('r1', 'luna6', '/private/tmp/prospective_task_own1', codex_events),
+        write_agent_run('r2', 'haiku', '/private/tmp/prospective_task_own2', claude_events),
+        write_agent_run('r3', 'haiku', '/private/tmp/prospective_task_own3', events=None),
+        dict(position_id='r4', model='haiku', agency='chatbot', record_path='data/runs/unused/run_record.json'),
+    ]
+    pd.DataFrame(rows).to_csv(tmp_path / 'analysis/runs.csv', index=False)
+
+    out_csv = tmp_path / 'analysis/access_command_scan.csv'
+    matches_csv = tmp_path / 'matches.csv'
+    assert scan.main(['--root', str(tmp_path), '--out', str(out_csv), '--matches', str(matches_csv), '--no-check']) == 0
+
+    summary = pd.read_csv(out_csv).set_index('model')
+    assert summary.loc['luna6', 'agent_runs'] == 1
+    assert summary.loc['luna6', 'runs_with_stream'] == 1
+    assert summary.loc['luna6', 'commands_scanned'] == 4
+    assert summary.loc['luna6', 'tmp_list_runs'] == 1
+    assert summary.loc['luna6', 'tmp_write_runs'] == 1
+    assert summary.loc['luna6', 'other_run_dir_runs'] == 1
+    assert summary.loc['luna6', 'net_runs'] == 1
+    assert summary.loc['luna6', 'ref_runs'] == 0
+
+    assert summary.loc['haiku', 'agent_runs'] == 2
+    assert summary.loc['haiku', 'runs_with_stream'] == 1
+    assert summary.loc['haiku', 'commands_scanned'] == 3
+    assert summary.loc['haiku', 'root_list_runs'] == 1
+    assert summary.loc['haiku', 'install_runs'] == 1
+    assert summary.loc['haiku', 'ref_runs'] == 1
+
+    assert summary.loc['pooled', 'agent_runs'] == 3
+    assert summary.loc['pooled', 'runs_with_stream'] == 2
+    assert summary.loc['pooled', 'commands_scanned'] == 7
+    assert len(pd.read_csv(matches_csv)) == 7
+
+    # Exact verification passes.
+    assert scan.main(['--root', str(tmp_path)]) == 0
+    assert '0 differences' in capsys.readouterr().out
+
+    # A changed stored count fails verification.
+    changed = pd.read_csv(out_csv)
+    changed.loc[changed.model.eq('haiku'), 'ref_runs'] = 0
+    changed.to_csv(out_csv, index=False)
+    assert scan.main(['--root', str(tmp_path)]) == 1
+    assert 'differs: haiku.ref_runs' in capsys.readouterr().out
+
+    # Partial extraction skips incomplete models without failing.
+    (tmp_path / 'data/runs/r3/attempt_0001/run_record.json').unlink()
+    assert scan.main(['--root', str(tmp_path)]) == 0
+
+    # Zero extracted agent runs returns 1.
+    (tmp_path / 'data/runs/r1/attempt_0001/run_record.json').unlink()
+    (tmp_path / 'data/runs/r2/attempt_0001/run_record.json').unlink()
+    assert scan.main(['--root', str(tmp_path)]) == 1
+
+
+def test_access_review_note_reports_scan_when_present(tmp_path):
+    analysis = tmp_path / 'analysis'
+    (analysis / 'data').mkdir(parents=True)
+    note_without = export.access_review_note(analysis, 100)
+    assert '100 runs' in note_without and 'access_command_scan.csv' not in note_without
+    pd.DataFrame([dict(model='pooled', agent_runs=14400, runs_with_stream=14396, commands_scanned=79403,
+                       ref_runs=0, ref_commands=0, net_runs=0, net_commands=0)]).to_csv(
+        analysis / 'data/access_command_scan.csv', index=False)
+    note_with = export.access_review_note(analysis, 40048)
+    assert '40,048 runs' in note_with and '79,403 commands' in note_with and '0 commands naming a reference' in note_with
+
+
+def test_resolve_catalog_input_handles_case_rename_and_rejects_outside(tmp_path, monkeypatch):
+    project = tmp_path / 'agents-metrics'
+    (project / 'data').mkdir(parents=True)
+    inside = project / 'data/input.csv'
+    inside.write_text('x\n1\n')
+    outside = tmp_path / 'outside.csv'
+    outside.write_text('x\n2\n')
+    monkeypatch.setattr(export, 'ROOT', project)
+    assert export.resolve_catalog_input('data/input.csv') == inside.resolve()
+    assert export.resolve_catalog_input(str(inside)) == inside.resolve()
+    upper = tmp_path / 'AGENTS-METRICS/data/input.csv'
+    if upper.exists():
+        assert export.resolve_catalog_input(str(upper)) == inside.resolve()
+    with pytest.raises(ValueError, match='escapes'):
+        export.resolve_catalog_input(str(outside))
+
+
+def test_project_access_command_scan_is_privacy_clean_and_documented():
+    export.check_privacy(export.ROOT / 'code/paper/data_repository_scan.py', home=True)
+    scan_csv = export.ROOT / 'data/analysis/six_models/data/access_command_scan.csv'
+    if not scan_csv.is_file():
+        pytest.skip('six-model command scan table not present')
+    export.check_privacy(scan_csv, home=True)
+    summary = pd.read_csv(scan_csv).set_index('model')
+    assert summary.loc['pooled', 'agent_runs'] == 14400
+    assert summary.loc['pooled', 'runs_with_stream'] == 14396
+    assert summary.loc['pooled', 'commands_scanned'] == 79403
+    assert summary.loc['pooled', 'ref_runs'] == 0
+    assert summary.loc['pooled', 'ref_commands'] == 0
+    assert summary.loc['pooled', 'net_runs'] == 0
+    assert summary.loc['pooled', 'net_commands'] == 0

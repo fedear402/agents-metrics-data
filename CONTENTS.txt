@@ -1,5 +1,5 @@
 analysis/  CSV files of the analysis. columns.csv describes every column of runs.csv, term_checks.csv,
-           se_checks.csv, and run_pricing.csv.
+           se_checks.csv, run_pricing.csv, and access_command_scan.csv.
              runs.csv                  one row per run: design cell, primary outcome, failure category, paths
                                        and SHA-256 hashes of the run record and of the scored output
              run_pricing.csv           tokens and list-price cost of each run
@@ -7,6 +7,7 @@ analysis/  CSV files of the analysis. columns.csv describes every column of runs
              se_checks.csv             each scored standard error (nine tasks) with its accepted value and verdict
              alternative_checks.csv    each value that is closer to a wrong-method alternative than to every
                                        accepted value
+             access_command_scan.csv   post-collection command scan of constrained-agent runs by model and pooled
              reference_validation.csv  for each task, the routes that reproduce the reference output
            Plotted and tabulated values of the paper:
              Fig. 1    benchmark_design.csv            Fig. S1   task_heterogeneity.csv
@@ -39,4 +40,7 @@ code/      Run each script from the repository root.
              run_references.py  runs the reference programs (Python always, R and Stata when installed) and
                                 compares their output with tasks/<task>/reference.json; --generators also
                                 regenerates every task input
+             scan_commands.py   scans extracted constrained-agent command logs for access-review patterns and
+                                compares the counts with analysis/access_command_scan.csv (Python standard
+                                library only)
              requirements.txt   the Python packages of reproduce.py and of the Python reference programs

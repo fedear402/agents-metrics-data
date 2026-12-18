@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "falstuff_site"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "site"))
 
 import build_run_traces  # noqa: E402
 
@@ -302,3 +302,31 @@ def test_generated_run_traces_contain_no_license_identifiers() -> None:
         text = path.read_text(encoding="utf-8")
         assert re.search(r"Serial number:\s*[0-9]{4,}", text) is None, path
         assert "Licensed to:" not in text, path
+
+
+def test_loose_stata_banner_lines_in_a_filtered_tool_result_are_removed() -> None:
+    """An agent that filters a Stata log keeps single banner lines with no banner head."""
+    text = (
+        "sed: -I or -i may not be used with stdin\n"
+        "                                   4905 Lakeway Drive\n"
+        "                                   College Station, Texas 77845 USA\n"
+        "                                   800-782-8272        https://www.stata.com\n"
+        "                                   979-696-4600        service@stata.com\n"
+        "      1. Stata is running in batch mode.\n"
+        ". display 1\n"
+        "1\n"
+        "\n  ___  ____  ____  ____  ____ \u00ae\n"
+        " /__    /   ____/   /   ____/      StataNow 19.5\n"
+        "___/   /   /___/   /   /___/       SE\u2014Standard Edition\n\n"
+        " Statistics and Data Science       Copyright 1985-2025 StataCorp LLC\n"
+        "                                   StataCorp\n"
+        "8:                                   4905 Lakeway Drive\n"
+        "9-                                   College Station, Texas 77845 USA\n"
+    )
+    cleaned = build_run_traces.redact(text)
+    for marker in PUBLIC_TRACE_FORBIDDEN:
+        assert marker not in cleaned
+    assert "800-782-8272" not in cleaned and "979-696-4600" not in cleaned
+    assert "sed: -I or -i may not be used with stdin" in cleaned
+    assert ". display 1\n1\n" in cleaned
+    assert "StataCorp" not in cleaned and "/__" not in cleaned

@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "falstuff_site"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "site"))
 import build_run_traces as traces
 
 

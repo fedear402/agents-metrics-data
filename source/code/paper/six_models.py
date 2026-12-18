@@ -73,6 +73,13 @@ NEW_KEYS = {'haiku': 'haiku55', 'luna6': 'luna6', 'opus': 'opus55', 'sol': 'sol'
 GRID = [('Original pair', ['sonnet', 'luna']), ('Low cost', ['haiku', 'luna6']), ('High cost', ['opus', 'sol'])]
 COST_GROUPS = {'cheap': ['luna', 'haiku', 'luna6'], 'expensive': ['sonnet', 'opus', 'sol']}
 GROUP_NAMES = {'cheap': 'Cheap models', 'expensive': 'Expensive models'}
+# The NBER main version (paper/pnas/build_pnas.py --nber) draws its figures in the AEA style of the module
+# defaults, with every task-success axis from 50 percent (Federico, 2026-10-31 and 2026-11-01). The PNAS copies
+# keep the PNAS style and the axes from 0.
+PNAS = True
+NBER_FLOOR = 50
+NBER_FIGURES = ('benchmark_design', 'prompt_agency', 'appendix_silent_vs_loud', 'cost_of_correctness_groups',
+                'task_heterogeneity', 'model_agency_frontier_log', 'appendix_pass_at_k', 'runtime_by_agency')
 ORDER = [m for _, pair in GRID for m in pair]
 GROUP_COLOR = {'Original pair': style.MID, 'Low cost': style.WALNUT, 'High cost': style.STRONG}
 # Each model has its own line pattern, so the two models of a pair stay apart in grayscale (peer review 2026-10-28).
@@ -175,7 +182,10 @@ def configure(order):
     ppf.MODEL_LABEL = {m: NAMES[m] for m in order}
     ppc.MODELS = list(order)
     ppc.MODEL_NAMES = {m: NAMES[m] for m in order}
-    pnas_style()
+    if PNAS:
+        pnas_style()
+    else:
+        style.AXIS_FLOOR = NBER_FLOOR
 
 
 def pnas_style():
@@ -208,7 +218,8 @@ def benchmark_design(data, out, order):
     rows = [', '.join(names[i:i + 3]) for i in range(0, len(names), 3)]
     new = (rf'\nreps\ repetitions per cell for each of {len(order)} models:\\[1pt]' + '\n  '
            + ('\\\\[1pt]\n  '.join(rows)) + r'\\[1pt]')
-    text = pnas_design(text.replace(old, new))
+    text = text.replace(old, new)
+    text = pnas_design(text) if PNAS else text
     (out / 'data/benchmark_design.tex').write_text(text)
     with tempfile.TemporaryDirectory(prefix='pnas-design-') as temporary:
         folder = Path(temporary)
@@ -330,7 +341,7 @@ def pass_by_model(data, out, save, order):
     plotted, task_count = ppf.pass_at_k_data(data)
     repetitions = int(plotted.repetitions.iloc[0])
     offsets = dict(zip(AGENCIES, (-.16, 0, .16)))
-    lower = 0  # PNAS asks that numerical axes go to 0 (peer review 2026-10-28).
+    lower = style.AXIS_FLOOR  # PNAS asks that numerical axes go to 0 (peer review 2026-10-28).
     with style.figure_style():
         fig, axes, placed = grid_axes(order, 2.35, .6, left=.085, right=.955,
                                       top=.6, bottom=.45, wspace=.10, hspace=.62)
@@ -345,7 +356,7 @@ def pass_by_model(data, out, save, order):
                 ax.plot(x, rows.pass_at_k_pct, ls='none', zorder=4, clip_on=False, **marker)
             ax.set_ylim(lower, 101)
             # Even ticks that reach 100 (peer review 2026-10-28, I71).
-            ax.set_yticks(range(lower, 101, 20))
+            ax.set_yticks(range(lower, 101, 20 if lower == 0 else 10))
             ax.set_xlim(.6, repetitions + .4)
             ax.set_xticks(range(1, repetitions + 1))
             style.hairline_grid(ax)
@@ -433,7 +444,8 @@ def resource_by_model(data, out, save, order, resource, intervals=False):
         margins = dict(right=.955, wspace=.10) if intervals else dict(right=.9, wspace=.36)
         fig, axes, placed = grid_axes(order, 2.45, .6, sharey=True, left=.085,
                                       top=.55, bottom=.45, hspace=.62, **margins)
-        ylim = (0, 101)  # PNAS asks that numerical axes go to 0 (peer review 2026-10-28).
+        # PNAS asks that numerical axes go to 0 (peer review 2026-10-28). The NBER copy (--nber) starts at NBER_FLOOR.
+        ylim = (style.AXIS_FLOOR, 101)
         for ax, model, title in placed:
             selected = points[points.model.eq(model)]
             low, high = float(selected.x_value.min()), float(selected.x_value.max())
@@ -449,7 +461,7 @@ def resource_by_model(data, out, save, order, resource, intervals=False):
                 pad = (high - low) * .08 or high * .1
                 ax.set_xlim(0, high + pad)
             ax.set_ylim(*ylim)
-            ax.set_yticks(range(0, 101, 20))
+            ax.set_yticks(range(ylim[0], 101, 20 if ylim[0] == 0 else 10))
             ax.xaxis.set_minor_locator(NullLocator())
             style.hairline_grid(ax)
             ends = []
@@ -527,8 +539,8 @@ def frontier(data, out, save, order, log=False):
         ax.set_xticks(ticks, [ppc.tick_text(t) for t in ticks])
         ax.xaxis.set_minor_locator(NullLocator())
         # PNAS asks that numerical axes go to 0 (peer review 2026-10-28).
-        ax.set_ylim(0, 101)
-        ax.set_yticks(range(0, 101, 10))
+        ax.set_ylim(style.AXIS_FLOOR, 101)
+        ax.set_yticks(range(style.AXIS_FLOOR, 101, 10))
         style.hairline_grid(ax)
         for model in order:
             group = points[points.model.eq(model)].set_index('agency').loc[AGENCIES]
@@ -648,11 +660,56 @@ def summary(data, order, out):
     return table
 
 
+def nber_figures(out):
+    """The eight figures of the NBER main version: AEA style, task-success axes from NBER_FLOOR."""
+    global GRID, PNAS
+    PNAS = False
+    for sub in ('figures', 'data'):
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    data, order, _ = load()
+    data, _ = checked_outcome(data)
+    configure(order)
+    save = saver(out, {})
+    benchmark_design(data, out, order)
+    ppf.prompt_figure(data, out, None, save)
+    ppf.task_figure(data, out, None, save, assets.SHORT_LABELS)
+    ppf.failure_figure(data, out, None, save)
+    pass_by_model(data, out, save, order)
+    runtime_by_model(data, out, save, order)
+    frontier(data, out, save, order, log=True)
+    data = data.assign(member=data.model,
+                       model=data.model.map({m: g for g, members in COST_GROUPS.items() for m in members}))
+    NAMES.update(GROUP_NAMES)
+    GRID = [('All six models', ['cheap', 'expensive'])]
+    order = ['cheap', 'expensive']
+    configure(order)
+    resource_by_model(data, out, save, order, 'cost_usd', intervals=True)
+    for suffix in ('pdf', 'png'):
+        (out / f'figures/cost_of_correctness.{suffix}').replace(out / f'figures/cost_of_correctness_groups.{suffix}')
+    (out / 'data/cost_of_correctness.csv').replace(out / 'data/cost_of_correctness_groups.csv')
+    # Every point and every interval end of a task-success axis must lie inside the axis.
+    for stem, column in (('prompt_agency', 'success_pct_lo'), ('cost_of_correctness_groups', 'success_lo'),
+                         ('model_agency_frontier_log', 'success_lo'), ('appendix_pass_at_k', 'pass_at_k_pct_lo'),
+                         ('task_heterogeneity', 'success_pct')):
+        low = float(pd.read_csv(out / f'data/{stem}.csv')[column].min())
+        if low < NBER_FLOOR:
+            raise ValueError(f'{stem}: an interval ends at {low:.1f} percent, below the axis floor {NBER_FLOOR}')
+    missing = [stem for stem in NBER_FIGURES if not (out / f'figures/{stem}.pdf').is_file()]
+    if missing:
+        raise ValueError(f'NBER figures not written: {missing}')
+    print(json.dumps({stem: str(out / f'figures/{stem}.pdf') for stem in NBER_FIGURES}))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--out', type=Path, default=None)
     parser.add_argument('--groups', action='store_true', help='pool the models into a cheap and an expensive group')
+    parser.add_argument('--nber', action='store_true',
+                        help=f'only the figures of the NBER main version: AEA style, task-success axes from {NBER_FLOOR} '
+                             'percent, in nber/figures')
     args = parser.parse_args(argv)
+    if args.nber:
+        return nber_figures(args.out or OUT / 'nber')
     out = args.out or (OUT / 'cheap_vs_expensive' if args.groups else OUT)
     for sub in ('figures', 'data', 'tables'):
         (out / sub).mkdir(parents=True, exist_ok=True)

@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-APP = Path(__file__).resolve().parents[2] / "falstuff_site/app.js"
+APP = Path(__file__).resolve().parents[2] / "site/app.js"
 
 
 def test_pass_label_does_not_claim_all_diagnostics_passed():

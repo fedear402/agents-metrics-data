@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-APP_PATH = PROJECT_ROOT / "code" / "falstuff_site" / "app.js"
+APP_PATH = PROJECT_ROOT / "code" / "site" / "app.js"
 
 
 def test_result_cost_labels_state_the_cost_basis() -> None:

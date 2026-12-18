@@ -56,6 +56,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from task_labels import TASK_LABELS, tex_label  # noqa: E402
+from repo_paths import repo_path  # noqa: E402
 
 CATALOG = ROOT / 'data/analysis/main/data/catalog.json'
 SCORING_SPEC = ROOT / 'data/analysis/rescore_v2/scoring_spec.json'
@@ -303,7 +304,7 @@ def v2_routes(task: str, entry: dict, terms: set) -> list:
 
 def six_routes(task: str, entry: dict, terms: set) -> list:
     path = SIX / task / 'native_target_validation.json'
-    if not path.exists() or Path(entry['data_path']).parent != SIX / task:
+    if not path.exists() or repo_path(entry['data_path']).parent != SIX / task:
         return []
     doc = json.loads(path.read_text())
     out = []
@@ -331,7 +332,7 @@ def paper22_routes(task: str, entry: dict, terms: set) -> list:
 
 def welfare_routes(task: str, entry: dict, terms: set) -> list:
     path = WELFARE / 'native_validation.json'
-    if task != 'hard_conditional_logit_welfare' or Path(entry['data_path']).parent != WELFARE:
+    if task != 'hard_conditional_logit_welfare' or repo_path(entry['data_path']).parent != WELFARE:
         return []
     doc = json.loads(path.read_text())
     methods = {'r': 'survival::clogit', 'stata': 'clogit'}

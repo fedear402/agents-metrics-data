@@ -202,7 +202,7 @@
    "wrapt": "2.2.2",
    "zipp": "4.1.0"
   },
-  "executable": "/Users/federicolopez/LOCAL/GALIANI/AGENTS-METRICS/.venv/bin/python",
+  "executable": "/Users/federicolopez/local/GALIANI/AGENTS-METRICS/.venv/bin/python",
   "interpreter_sha256": "0826ccaa8dd19bd84a5f0ffdbe84558f036e3b7d8ce7725704a7393995392129",
   "module_sha256": {
    ".DS_Store": "8289ae8322095b50e05e528abe06d647fd6ff3f63b36342973cb660e6e609db9",
@@ -456,7 +456,7 @@
    "scipy": true,
    "statsmodels": true
   },
-  "purelib": "/Users/federicolopez/LOCAL/GALIANI/AGENTS-METRICS/.venv/lib/python3.14/site-packages",
+  "purelib": "/Users/federicolopez/local/GALIANI/AGENTS-METRICS/.venv/lib/python3.14/site-packages",
   "python": "3.14.6",
   "site_packages_file_count": 21479,
   "site_packages_sha256": "e2e438b757a1f8057aadfb69bd8cb8706d43d8130ede0c824ff186dbbb64084f"

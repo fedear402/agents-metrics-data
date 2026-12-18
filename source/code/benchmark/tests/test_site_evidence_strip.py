@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-STYLES_PATH = PROJECT_ROOT / "code" / "falstuff_site" / "explore.css"
+STYLES_PATH = PROJECT_ROOT / "code" / "site" / "explore.css"
 
 
 def test_evidence_strip_styles_outer_cells_only() -> None:

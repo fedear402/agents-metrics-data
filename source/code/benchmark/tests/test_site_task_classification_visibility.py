@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-SITE_ROOT = PROJECT_ROOT / "code" / "falstuff_site"
+SITE_ROOT = PROJECT_ROOT / "code" / "site"
 
 
 def test_task_source_classification_is_not_rendered() -> None:

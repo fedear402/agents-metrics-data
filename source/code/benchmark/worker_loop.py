@@ -3,7 +3,7 @@ the harness, push the record, repeat.
 
 This is the distributed-worker entry point (one process per machine). It uses
 ``harness.run_cell`` as a library — the harness itself is unchanged — and the
-central API at https://agents-metrics.falstuff.com for coordination. Records
+central API at https://agents-metrics.lopezfe.de for coordination. Records
 are always written LOCALLY first (the runs dir stays the primary dataset),
 then pushed; the server dedupes by uuid, so crashes never lose or double-count
 work. Provider-limit failures release the slot back to the queue (no local
@@ -70,23 +70,29 @@ def task_by_id(task_id: str):
 def build_pacing(runs_dir: Path, args: argparse.Namespace) -> harness.PacingController:
     probe_mode = args.usage_probe
     if probe_mode == "auto":
-        # Prefer the cross-platform OAuth endpoint probe; keep the interval at
-        # or above 300s (see usage_probe_oauth.py header).
-        probe_mode = "command"
+        # The OAuth endpoint probe (usage_probe_oauth.py) was removed on
+        # 2026-08-12, so the default reads the Claude TUI /usage screen. It
+        # needs a pty; without one, the worker stops and names the options.
+        if harness.pty is None:
+            raise SystemExit(
+                "no default usage probe on this platform (no pty): pass "
+                "--usage-probe command --usage-command '<command>', or "
+                "--usage-probe off to run without the usage guard"
+            )
+        probe_mode = "claude-tui"
     probe = None
     if probe_mode == "command":
-        command = args.usage_command or (
-            f"{sys.executable} {ROOT / 'usage_probe_oauth.py'}"
-        )
+        if not args.usage_command:
+            raise SystemExit("--usage-probe command needs --usage-command")
         probe = harness.ClaudeUsageProbe(
             mode="command",
-            command=command,
+            command=args.usage_command,
             interval_seconds=max(300.0, args.usage_probe_interval_seconds),
             timeout_seconds=45.0,
         )
     elif probe_mode == "claude-tui":
         if harness.pty is None:
-            raise SystemExit("claude-tui probe needs a pty; use --usage-probe auto")
+            raise SystemExit("claude-tui probe needs a pty; use --usage-probe command")
         probe = harness.ClaudeUsageProbe(
             mode="claude-tui",
             interval_seconds=args.usage_probe_interval_seconds,
@@ -133,17 +139,18 @@ def run_one(
     client: QueueClient, cell: dict[str, Any], runs_dir: Path
 ) -> tuple[str, dict[str, Any] | None]:
     """Run one leased queue cell. Returns (outcome, record); outcome is
-    'pushed' or 'released'."""
+    'pushed', 'released' (provider limit) or 'invalid' (unknown task or
+    factor value; the slot is released)."""
     task = task_by_id(cell["task_id"])
     if task is None:
         client.release(cell["queue_id"], reason=f"unknown task {cell['task_id']}")
-        return "released", None
+        return "invalid", None
     # Validate server-supplied factors before they reach a subprocess/path
     # (audit fix 9): a bad row must not crash the worker or escape the runs dir.
     if (cell["platform"] not in PLATFORMS or cell["prompt_mode"] not in PROMPT_MODES
             or cell["exec_mode"] not in EXEC_MODES):
         client.release(cell["queue_id"], reason="invalid factor value from queue")
-        return "released", None
+        return "invalid", None
     record = harness.run_cell(
         task,
         cell["platform"],
@@ -193,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         "--usage-probe",
         choices=["auto", "command", "claude-tui", "off"],
         default="auto",
-        help="auto = OAuth endpoint probe (cross-platform)",
+        help="auto = claude-tui (Claude TUI /usage screen; needs a pty)",
     )
     parser.add_argument("--usage-command", default=None)
     parser.add_argument("--usage-probe-interval-seconds", type=float, default=300.0)
@@ -289,8 +296,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[{completed}] {cell_label} pushed", flush=True)
         elif outcome == "released":
             print(f"{cell_label} released (provider limit)", flush=True)
+        elif outcome == "invalid":
+            print(f"{cell_label} released (unknown task or invalid factor)", flush=True)
         if args.once:
-            return 0
+            return 1 if outcome == "error" else 0
         if outcome == "released":
             time.sleep(PROVIDER_LIMIT_SLEEP_SECONDS)
     print(f"done: {completed} runs completed")

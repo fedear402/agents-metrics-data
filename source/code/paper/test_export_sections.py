@@ -62,9 +62,9 @@ def test_whole_paper_order_content_and_regeneration(tmp_path):
     source = tmp_path / "manuscript"
     for directory in ("sections", "appendix", "build"):
         (source / directory).mkdir(parents=True)
-    for name in ("preamble.tex", "numbers.tex", "numbers_pending.tex", "refs.bib", "AEA.cls", "aea.bst", "build/main_body.aux", "build/supplemental_appendix.aux"):
+    for name in ("preamble.tex", "numbers.tex", "numbers_pending.tex", "refs.bib", "AEA.cls", "aea.bst", "build/main_aer_body.aux", "build/main_aer_appendix.aux"):
         (source / name).write_text("")
-    (source / "main.tex").write_text(r"""\input{sections/00_frontmatter}
+    (source / "main_aer.tex").write_text(r"""\input{sections/00_frontmatter}
 \subfile{sections/01_introduction}
 % \subfile{sections/ignored}
 \subfile{sections/02_results}
@@ -76,7 +76,7 @@ def test_whole_paper_order_content_and_regeneration(tmp_path):
     (source / "sections/01_introduction.tex").write_text("Introduction marker.")
     (source / "sections/02_results.tex").write_text(r"\section{Results}Result marker.\subsection{Details}Child \emph{marker}.\footnote{Footnote marker.}")
     (source / "appendix/A_details.tex").write_text(r"\section{Supplement}Appendix marker.")
-    (source / "build/main_body.bbl").write_text(r"\begin{thebibliography}{1}Reference marker.\end{thebibliography}")
+    (source / "build/main_aer_body.bbl").write_text(r"\begin{thebibliography}{1}Reference marker.\end{thebibliography}")
     out = source / "by_section"
     export(source, out)
     combined = (out / "whole_paper.md").read_text()
@@ -101,7 +101,7 @@ def test_whole_paper_order_content_and_regeneration(tmp_path):
 def test_compilation_hook_exit_status(tmp_path, uv_status, build_status, expected):
     config = Path(__file__).with_name("section_exports_latexmk.pl").read_text()
     hook = config[config.index("END {"):]
-    (tmp_path / "main.tex").write_text("")
+    (tmp_path / "main_aer.tex").write_text("")
     uv = tmp_path / "uv"
     uv.write_text(f"#!/bin/sh\nexit {uv_status}\n")
     uv.chmod(0o755)

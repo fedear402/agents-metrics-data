@@ -14,10 +14,10 @@ OUT_DIR gets six folders, README.md, CONTENTS.txt, and .zenodo.json:
                at the paths of runs.csv (column record_path). --reuse-runs DIR copies the archives of an earlier
                export after the same membership and hash checks, so unchanged archives keep their bytes.
     prompts/   the first prompt of every run, one file per distinct text named by its SHA-256, and runs.csv
-    code/      reproduce.py, score.py, and run_references.py (copies of code/paper/data_repository_reproduce.py,
-               data_repository_score.py, and data_repository_references.py), scoring_spec.json
-               (data/analysis/rescore_v2/scoring_spec.json), scoring_alternatives.json (from the analysis data/ folder,
-               when present), and requirements.txt
+    code/      reproduce.py, score.py, run_references.py, and scan_commands.py (copies of
+               code/paper/data_repository_reproduce.py, data_repository_score.py, data_repository_references.py, and
+               data_repository_scan.py), scoring_spec.json (data/analysis/rescore_v2/scoring_spec.json),
+               scoring_alternatives.json (from the analysis data/ folder, when present), and requirements.txt
     source/    the benchmark code: task definitions and data simulation, harness, scoring, analysis, and the
                reference implementations of the 40 tasks. Tracked files and untracked files that Git does not ignore
                are exported (--source-only OUT_DIR writes or replaces this folder alone).
@@ -30,6 +30,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -44,14 +45,15 @@ ANALYSIS = ROOT / 'data/analysis/main'
 SCORING_SPEC = ROOT / 'data/analysis/rescore_v2/scoring_spec.json'
 REFERENCE_VALIDATION = ROOT / 'data/analysis/main/data/reference_validation.csv'
 COLUMNS = ROOT / 'code/paper/data_repository_columns.csv'
-DOCUMENTED = ('runs.csv', 'term_checks.csv', 'se_checks.csv', 'run_pricing.csv')
+DOCUMENTED = ('runs.csv', 'term_checks.csv', 'se_checks.csv', 'run_pricing.csv', 'access_command_scan.csv')
 CODE_FILES = {'reproduce.py': 'code/paper/data_repository_reproduce.py',
               'score.py': 'code/paper/data_repository_score.py',
-              'run_references.py': 'code/paper/data_repository_references.py'}
+              'run_references.py': 'code/paper/data_repository_references.py',
+              'scan_commands.py': 'code/paper/data_repository_scan.py'}
 # The concept DOI resolves to the latest version, so the README of every release cites a current record.
 DOI = '10.5281/zenodo.23681818'
 CONTENTS = """analysis/  CSV files of the analysis. columns.csv describes every column of runs.csv, term_checks.csv,
-           se_checks.csv, and run_pricing.csv.
+           se_checks.csv, run_pricing.csv, and access_command_scan.csv.
              runs.csv                  one row per run: design cell, primary outcome, failure category, paths
                                        and SHA-256 hashes of the run record and of the scored output
              run_pricing.csv           tokens and list-price cost of each run
@@ -59,6 +61,7 @@ CONTENTS = """analysis/  CSV files of the analysis. columns.csv describes every 
              se_checks.csv             each scored standard error (nine tasks) with its accepted value and verdict
              alternative_checks.csv    each value that is closer to a wrong-method alternative than to every
                                        accepted value
+             access_command_scan.csv   post-collection command scan of constrained-agent runs by model and pooled
              reference_validation.csv  for each task, the routes that reproduce the reference output
            Plotted and tabulated values of the paper:
              Fig. 1    benchmark_design.csv            Fig. S1   task_heterogeneity.csv
@@ -91,6 +94,9 @@ code/      Run each script from the repository root.
              run_references.py  runs the reference programs (Python always, R and Stata when installed) and
                                 compares their output with tasks/<task>/reference.json; --generators also
                                 regenerates every task input
+             scan_commands.py   scans extracted constrained-agent command logs for access-review patterns and
+                                compares the counts with analysis/access_command_scan.csv (Python standard
+                                library only)
              requirements.txt   the Python packages of reproduce.py and of the Python reference programs
 """
 REQUIREMENTS = 'numpy==2.4.2\npandas==3.0.0\nscipy==1.18.0\nstatsmodels==0.14.6\nlinearmodels==6.1\n'
@@ -112,7 +118,7 @@ Galiani, S., López, F. A., and Sosa, R. A. (2026). Data and code for: AI Agents
 ## Software
 
 - Python 3.12 or later. The study used Python 3.14.6 with numpy 2.4.2, pandas 3.0.0, scipy 1.18.0, statsmodels 0.14.6, and linearmodels 6.1. `code/requirements.txt` lists these pins. `source/pyproject.toml` and `source/uv.lock` pin the full environment.
-- `code/score.py` needs only the Python standard library.
+- `code/score.py` and `code/scan_commands.py` need only the Python standard library.
 - The R reference programs need R (the study used R 4.6.1) and the packages jsonlite, forecast, lmtest, MASS, nnet, plm, sandwich, survival, and vars. The Stata reference programs ran in StataNow 19.5.
 
 ## Steps
@@ -123,12 +129,13 @@ Run every command from the repository root.
 2. Run `tar -xJf runs/sonnet_stata_agent.tar.xz` to extract the run records of one cell, or `for f in runs/*.tar.xz; do tar -xJf "$f"; done` to extract all cells. The run folders appear under `data/runs/` at the paths of `analysis/runs.csv` (column `record_path`). The {archives} archives ({archive_mb:,} MB) hold {files:,} files and {extracted_gb:.1f} GB after extraction. Keep the file modification times. tar keeps them by default, and the Stata output-channel rule compares them with the final execution window.
 3. Run `python code/score.py` to score the extracted runs again. The script checks the SHA-256 of each record and output file and compares the outcome and the failure category of each run with `analysis/runs.csv`. Its docstring states the scoring rule. The scoring modules of the study in `source/code/paper/` (`dataset.py`, `se_scoring.py`, `scoring_alternatives.py`) read files of the full project folder and do not run from this repository. `code/score.py` applies the same rule to the files of this repository.
 4. Run `python code/run_references.py` to run the reference programs. Add `--generators` to regenerate the task inputs and compare them byte for byte with `tasks/`.
+5. Run `python code/scan_commands.py` after extracting agent run archives to scan the recorded constrained-agent commands and verify `analysis/access_command_scan.csv`.
 
 ## Notes on the run records
 
 - The model of a run is the `model` column of `analysis/runs.csv`, or `calls[0].model` in its run record. The model token in run folder names and in the `job.model` field of a record can be a template label. For example, `sonnet` appears in Claude Haiku 5.5 and Claude Opus 5.5 runs, and `luna` in GPT-6 Luna and GPT-6 Sol runs.
 - {hash_only:,} GPT-5.6 Luna records of the first collection store the SHA-256 of the first prompt (`prompt_sha256`) and no prompt text. `prompts/<sha256>.txt` holds that text, taken from another run with the same hash.
-- The field `access_review_status` is `pending_post_collection` in {pending:,} runs. The collector wrote this value when the run ended, and the record was not updated afterwards. The primary outcome does not use this field.
+- {access_review_note}
 - The Python prompts of the constrained-agent condition name the interpreter by an absolute path in the authors' project folder on the collection machine. The run records also hold absolute paths of that machine (for example `attempt_directory`). To run this condition again, change the interpreter path in the prompt.
 """
 ZENODO = {
@@ -373,7 +380,7 @@ def reuse_archive(group: tuple[str, str, str], folders: list[str], out: Path, re
 SOURCE_PATHS = ('code/benchmark', 'code/paper', 'reference_implementations', 'pyproject.toml', 'uv.lock')
 # The queue and site deployment code describe private infrastructure and are not part of the study code.
 # dynpanel_ab and wcb_few are earlier tasks outside the 40-task sample.
-SOURCE_EXCLUDED = ('code/benchmark/central/', 'code/benchmark/tests/test_falstuff_deploy_preflight.py',
+SOURCE_EXCLUDED = ('code/benchmark/central/', 'code/benchmark/tests/test_site_deploy_preflight.py',
                    'reference_implementations/manual/dynpanel_ab/', 'reference_implementations/manual/wcb_few/')
 # Files written for the data repository: they must hold no home-directory path.
 SOURCE_PRIVATE_CHECKED = ('reference_implementations/', 'code/paper/data_repository')
@@ -441,6 +448,50 @@ def write_text(path: Path, text: str) -> None:
     check_privacy(path)
 
 
+def access_review_note(analysis: Path, pending: int) -> str:
+    """Describe access_review_status and, when present, the post-collection command scan result."""
+    base = (f'The field `access_review_status` is `pending_post_collection` in {pending:,} runs. '
+            'The collector wrote this value when each run ended, and the stored run records were not edited '
+            'afterwards.')
+    scan_path = analysis / 'data/access_command_scan.csv'
+    if scan_path.is_file():
+        with scan_path.open(newline='', encoding='utf-8') as handle:
+            rows = {row['model']: row for row in csv.DictReader(handle)}
+        pooled = rows.get('pooled')
+        if pooled:
+            base += (
+                f' A post-collection scan of all {int(pooled["agent_runs"]):,} constrained-agent runs '
+                f'({int(pooled["runs_with_stream"]):,} with stream logs, {int(pooled["commands_scanned"]):,} commands) '
+                f'found {int(pooled["ref_commands"]):,} commands naming a reference output or task catalog '
+                '(`reference.json`, `catalog.json`, `data/tasks`, or `reference_implementations`) and '
+                f'{int(pooled["net_commands"]):,} `curl` or `wget` calls. '
+                '`analysis/access_command_scan.csv` reports the counts by model and category, and '
+                '`code/scan_commands.py` reproduces them from the extracted run archives.'
+            )
+    return base + ' The primary outcome does not use `access_review_status`.'
+
+
+def resolve_catalog_input(source: str) -> Path:
+    """Resolve a catalog input path under ROOT, handling case-only renames of ROOT."""
+    root = ROOT.resolve()
+    raw = Path(source)
+    if raw.is_symlink():
+        raise ValueError('Task input escapes the project')
+    path = raw if raw.is_absolute() else root / raw
+    if path.is_symlink():
+        raise ValueError('Task input escapes the project')
+    resolved = path.resolve(strict=True)
+    if not resolved.is_relative_to(root):
+        n = len(root.parts)
+        if (len(resolved.parts) > n
+                and [p.lower() for p in resolved.parts[:n]] == [p.lower() for p in root.parts]
+                and os.path.samefile(Path(*resolved.parts[:n]), root)):
+            resolved = (root / Path(*resolved.parts[n:])).resolve(strict=True)
+    if not resolved.is_relative_to(root):
+        raise ValueError('Task input escapes the project')
+    return resolved
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', nargs='?', type=Path)
@@ -484,15 +535,15 @@ def main() -> None:
         for name, source in files.items():
             if safe_relative(name) != name or len(PurePosixPath(name).parts) != 1:
                 raise ValueError('Unsafe task input filename')
-            path = Path(source)
-            path = path if path.is_absolute() else ROOT / path
-            if not path.resolve(strict=True).is_relative_to(ROOT.resolve()) or path.is_symlink():
-                raise ValueError('Task input escapes the project')
-            sources.append((task, name, path))
+            sources.append((task, name, resolve_catalog_input(source)))
     for source in [analysis / 'data/catalog.json', *csvs, *extras.values(), *(p for _, _, p in sources),
                    *code.values(), COLUMNS]:
         check_credentials(source)
-    for source in [*code.values(), COLUMNS]:
+    privacy_checked = [*code.values(), COLUMNS]
+    scan_csv = analysis / 'data/access_command_scan.csv'
+    if scan_csv.is_file():
+        privacy_checked.append(scan_csv)
+    for source in privacy_checked:
         check_privacy(source)
     checked = 0
     if args.reuse_runs is None:
@@ -542,7 +593,8 @@ def main() -> None:
         runs=len(runs), doi=DOI, contents=CONTENTS, archives=len(done),
         archive_mb=round(sum(d[2] for d in done) / 1e6), files=sum(d[4] for d in done),
         extracted_gb=sum(d[3] for d in done) / 1e9, hash_only=mapping.attrs['hash_only'],
-        pending=int(runs.get('access_review_status', pd.Series(dtype=str)).eq('pending_post_collection').sum())))
+        access_review_note=access_review_note(
+            analysis, int(runs.get('access_review_status', pd.Series(dtype=str)).eq('pending_post_collection').sum()))))
     write_text(out / '.zenodo.json', json.dumps(ZENODO, indent=2, ensure_ascii=False) + '\n')
     print('runs', sum(d[1] for d in done), 'archives MB', round(sum(d[2] for d in done) / 1e6, 1),
           'extracted GB', round(sum(d[3] for d in done) / 1e9, 2))

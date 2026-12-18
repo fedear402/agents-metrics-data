@@ -2,7 +2,7 @@
 # Export once after all successful targets, including an up-to-date build.
 END {
     my $build_status = $?;
-    if ($build_status == 0 && !$cleanup_mode && -f 'main.tex') {
+    if ($build_status == 0 && !$cleanup_mode && -f 'main_aer.tex') {
         local $ENV{'UV_CACHE_DIR'} = $ENV{'UV_CACHE_DIR'} || 'build/uv-cache';
         my $export_status = system(
             'uv', 'run', '--no-sync', '--project', '../..',

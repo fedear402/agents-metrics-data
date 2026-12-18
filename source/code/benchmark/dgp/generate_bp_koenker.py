@@ -2,7 +2,7 @@
 
 bp_koenker (Breusch-Pagan, Koenker studentized LM form) is an exploratory 23rd
 task promoted from the team candidate pool
-(`literature/task_references/candidate_tasks/01_linear_inference.md`). It is the
+(`agent_reports/reports/task-references/candidate_tasks/01_linear_inference.md`). It is the
 cleanest exhibit of the study's platform-default thesis: Stata `estat hettest`
 (normal default), R `bptest` (studentized default), and Python
 `het_breuschpagan` return different answers for the "same" named test. The prompt

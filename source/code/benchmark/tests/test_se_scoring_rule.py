@@ -205,14 +205,9 @@ def test_json_result_se_is_scored(runtime, tmp_path):
     assert not score(runtime, good, rp, record, TWC, "channel_se", platform="python")["passed"]
 
 
-def test_rebuild_accepts_the_rule():
-    text = (ROOT / "code/paper/rebuild.py").read_text()
-    assert "choices=dataset.OUTPUT_RULES" in text
-
-
-def test_rebuild_rejects_a_float_taller_than_the_page():
-    """A float taller than the text block prints over the page number (Table D1, 2026-09-30)."""
+def test_rebuild_without_no_render_stops_before_it_writes(tmp_path):
+    """The main version comes from build_pnas.py --nber, so a render request writes nothing."""
     rebuild = load_rebuild()
-    log = "LaTeX Warning: Float too large for page by 52.63342pt on input line 71.\nOverfull \\hbox (1pt too wide)"
-    assert len(rebuild.log_problems(log)) == 2
-    assert rebuild.log_problems("LaTeX Warning: Label(s) may have changed.") == []
+    with pytest.raises(SystemExit, match="build_pnas.py --nber"):
+        rebuild.build(tmp_path / "analysis", render=True)
+    assert not (tmp_path / "analysis").exists()

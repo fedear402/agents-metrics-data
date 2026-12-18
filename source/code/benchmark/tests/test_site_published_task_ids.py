@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-APP_PATH = PROJECT_ROOT / "code" / "falstuff_site" / "app.js"
+APP_PATH = PROJECT_ROOT / "code" / "site" / "app.js"
 
 TASK_NUMBER_RE = re.compile(r"\bT\d{2}\b")
 

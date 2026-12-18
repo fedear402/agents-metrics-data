@@ -1379,10 +1379,14 @@ def main() -> None:
     args = parse_args()
     runs_dir = args.runs_dir.expanduser().resolve()
     out_dir = args.out_dir.expanduser().resolve()
+    records = load_records(runs_dir)
+    if not records:
+        # An empty folder gives an empty report. Never write it over a kept one.
+        raise SystemExit(f"strict_posthoc: no run_record.json under {runs_dir}; no report written")
     out_dir.mkdir(parents=True, exist_ok=True)
     references = load_references(args.reference_dir.expanduser().resolve())
     report = build_report(
-        load_records(runs_dir),
+        records,
         references=references,
         data_dir=args.data_dir.expanduser().resolve(),
         write_run_scores=args.write_run_scores,

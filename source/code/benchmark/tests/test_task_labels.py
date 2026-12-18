@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'code/benchmark'))
 import production_paper_assets as assets
 from task_labels import TASK_LABELS, tex_label
+from manuscript_export import skip_if_six_model_export
 
 CATALOG = ROOT / 'data/analysis/main/data/catalog.json'
 APPENDIX = ROOT / 'paper/manuscript/appendix/A_tasks_scoring.tex'
@@ -33,6 +34,7 @@ def test_every_paper_task_has_a_label():
 
 @pytest.mark.skipif(not APPENDIX.is_file(), reason='manuscript checkout absent')
 def test_appendix_task_tables_use_the_labels_in_order():
+    skip_if_six_model_export(APPENDIX)
     text = APPENDIX.read_text()
     tables = re.findall(r'\\begin\{longtable\}.*?\\end\{longtable\}', text, re.S)
     assert len(tables) == 2

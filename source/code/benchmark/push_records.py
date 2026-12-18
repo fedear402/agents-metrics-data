@@ -127,7 +127,7 @@ def sync_records(
     """Push every unacknowledged run record under ``runs_dir``.
 
     Returns summary counts: scanned, pushed_new, already_present,
-    skipped_no_uuid, errors (plus would_push under --dry-run).
+    skipped_no_uuid, flagged, errors (plus would_push under --dry-run).
     """
     state = load_state(state_file)
     summary = {
@@ -135,6 +135,7 @@ def sync_records(
         "pushed_new": 0,
         "already_present": 0,
         "skipped_no_uuid": 0,
+        "flagged": 0,
         "errors": 0,
     }
     pending: list[tuple[str, dict[str, Any]]] = []
@@ -176,20 +177,25 @@ def sync_records(
             summary["errors"] += len(chunk)
             continue
         # The server reports per-uuid statuses; acknowledge inserted/exists,
-        # leave per-item errors unacknowledged so a re-run retries them.
+        # and flagged (stored, but not counted in its slot). Leave per-item
+        # errors and uuids with no status unacknowledged so a re-run retries them.
         statuses: dict[str, str] = {}
         for response in resp.get("responses", []):
             for row in response.get("results", []):
                 if row.get("uuid"):
                     statuses[str(row["uuid"])] = row.get("status", "")
         for run_uuid, _ in chunk:
-            status = statuses.get(run_uuid, "inserted")
+            status = statuses.get(run_uuid, "no status from server")
             if status == "inserted":
                 summary["pushed_new"] += 1
                 state.add(run_uuid)
             elif status == "exists":
                 summary["already_present"] += 1
                 state.add(run_uuid)
+            elif status == "flagged":
+                summary["flagged"] += 1
+                state.add(run_uuid)
+                print(f"NOTE server stored {run_uuid} as flagged", file=sys.stderr)
             else:
                 summary["errors"] += 1
                 print(
@@ -228,6 +234,10 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
     )
     print("summary: " + " ".join(f"{key}={val}" for key, val in summary.items()))
+    if summary["scanned"] == 0:
+        # A runs folder with no record is a wrong path, not a quiet success.
+        print(f"ERROR no run_record.json under {args.runs_dir}", file=sys.stderr)
+        return 1
     return 1 if summary["errors"] else 0
 
 

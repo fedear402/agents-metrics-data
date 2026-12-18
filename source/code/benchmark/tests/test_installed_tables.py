@@ -23,6 +23,7 @@ import paper_table1  # noqa: E402
 import production_paper_assets as assets  # noqa: E402
 import production_paper_figures as figures  # noqa: E402
 import manuscript  # noqa: E402  (code/paper/manuscript.py)
+from manuscript_export import skip_if_six_model_export  # noqa: E402
 
 ANALYSIS = PROJECT_ROOT / "data" / "analysis" / "main"
 TABLES = PROJECT_ROOT / "paper" / "manuscript" / "tables"
@@ -43,6 +44,7 @@ def runs() -> pd.DataFrame:
 
 @requires_manuscript
 def test_table1_generator_reproduces_the_installed_table() -> None:
+    skip_if_six_model_export(TABLES / "main_results.tex")
     installed = (TABLES / "main_results.tex").read_text()
     assert installed == paper_table1.render(ANALYSIS)
     assert r"\resizebox" not in installed
@@ -65,6 +67,7 @@ def test_table_b1_is_merged_into_the_software_table() -> None:
 
 @requires_manuscript
 def test_table_b2_generator_reproduces_the_installed_table(runs: pd.DataFrame) -> None:
+    skip_if_six_model_export(TABLES / "appendix_gate_by_software.tex")
     body, values = assets.software_table(runs)
     installed = (TABLES / "appendix_gate_by_software.tex").read_text()
     assert installed == manuscript.appendix_table("appendix_gate_by_software", body)

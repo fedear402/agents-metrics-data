@@ -106,9 +106,27 @@ def main(argv: list[str] | None = None) -> int:
         summary["errors"] = 0
     else:
         try:
-            QueueClient().push_scores(rows)
-            summary["pushed"] = len(rows)
-            summary["errors"] = 0
+            resp = QueueClient().push_scores(rows)
+            # /v1/scores answers HTTP 200 with a status per row; count only
+            # "upserted" rows as pushed. A row with no status is an error.
+            statuses = {
+                str(result.get("run_uuid")): result.get("status")
+                for response in resp.get("responses", [])
+                for result in response.get("results", [])
+            }
+            pushed = 0
+            for row in rows:
+                status = statuses.get(row["run_uuid"])
+                if status == "upserted":
+                    pushed += 1
+                else:
+                    print(
+                        f"WARNING server did not store score {row['run_uuid']}: "
+                        f"{status or 'no status from server'}",
+                        file=sys.stderr,
+                    )
+            summary["pushed"] = pushed
+            summary["errors"] = len(rows) - pushed
         except QueueError as err:
             print(f"WARNING push_scores failed: {err}", file=sys.stderr)
             summary["pushed"] = 0

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import gzip
 import json
+from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 import re
 import sys
 from pathlib import Path
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "falstuff_site"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "site"))
 
 import build_run_traces  # noqa: E402
 import build_site_data  # noqa: E402
@@ -194,7 +196,7 @@ def test_site_task_names_match_the_paper() -> None:
 
 def test_rates_and_steps_round_half_up_like_the_paper() -> None:
     """77.25 percent prints as 77.3, and steps come from run counts, as in numbers.tex."""
-    numbers = (Path(build_site_data.REPO_ROOT) / "paper/manuscript/numbers.tex").read_text(encoding="utf-8")
+    numbers = (Path(build_site_data.REPO_ROOT) / "data/analysis/six_models/numbers.tex").read_text(encoding="utf-8")
 
     def macro(name: str) -> float:
         match = re.search(r"\\newcommand\{\\" + name + r"\}\{([-0-9.]+)\}", numbers)
@@ -204,8 +206,15 @@ def test_rates_and_steps_round_half_up_like_the_paper() -> None:
     assert build_site_data.pct(1854, 2400) == 77.3
     payload = build_site_data.build_payload()
     by_model = {group["label"]: {row["id"]: row for row in group["interfaces"]} for group in payload["costComparisons"]}
-    assert by_model["GPT-5.6 Luna"]["no_feedback"]["success"] == macro("numCodexChatbot")
-    assert by_model["Claude Sonnet 4.6"]["tool_loop"]["stepSuccess"] == macro("numSonnetGainRepairToAgent")
+    assert by_model["GPT-5.6 Luna"]["no_feedback"]["success"] == macro("numJointSuccessLunaChatbot")
+    sonnet = by_model["Claude Sonnet 4.6"]
+    assert sonnet["self_repair"]["success"] == macro("numJointSuccessSonnetRepair")
+    assert sonnet["tool_loop"]["success"] == macro("numJointSuccessSonnetAgent")
+    # The step comes from the run counts (6.0), never from two rounded rates (98.1 - 92.0).
+    exact = 100 * (Fraction(sonnet["tool_loop"]["taskSuccessPassed"], sonnet["tool_loop"]["records"])
+                   - Fraction(sonnet["self_repair"]["taskSuccessPassed"], sonnet["self_repair"]["records"]))
+    half_up = (Decimal(exact.numerator) / Decimal(exact.denominator)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    assert sonnet["tool_loop"]["stepSuccess"] == float(half_up)
     assert payload["analysisSample"]["taskSuccessRule"] == build_site_data.OUTCOME_TEXT["definition"]
 
 
@@ -247,10 +256,12 @@ def test_agent_traces_include_the_final_script() -> None:
 
 
 def test_main_selection_rejects_modified_source_before_reading(tmp_path: Path) -> None:
-    (tmp_path / "snapshot.json").write_text(json.dumps({"runs_sha256": "wrong"}))
+    (tmp_path / "snapshot.json").write_text(json.dumps({"models": [], "analyzed": 0}))
     (tmp_path / "runs.csv").write_text("position_id\nchanged\n")
-    with pytest.raises(ValueError, match="snapshot hash mismatch"):
-        load_main_sample(tmp_path)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps({"output_hashes": {"data/runs.csv": "wrong"}}))
+    with pytest.raises(ValueError, match="receipt hash mismatch: runs.csv"):
+        load_main_sample(tmp_path, receipt)
 
 
 def test_model_costs_match_current_priced_rows() -> None:
@@ -308,3 +319,14 @@ def test_client_path_redaction_does_not_publish_a_literal_account_name() -> None
 
     assert re.search(r"/\\/Users\\/[A-Za-z0-9]", source) is None
     assert "/\\/Users\\/[^/\\s]+" in source
+
+
+def test_ci_workflow_runs_every_site_test_listed_in_build_site() -> None:
+    repo_root = Path(build_site_data.REPO_ROOT)
+    build_script = (repo_root / "code/site/build_site.sh").read_text(encoding="utf-8")
+    workflow = (repo_root / ".github/workflows/paper-and-site-tests.yml").read_text(encoding="utf-8")
+    listed = re.findall(r"code/benchmark/tests/test_[a-z0-9_]+\.py", build_script)
+    assert listed
+    for test_path in listed:
+        assert test_path in workflow, test_path
+    assert "pytest -q code/paper" in workflow

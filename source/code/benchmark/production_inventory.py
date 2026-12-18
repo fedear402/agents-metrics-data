@@ -16,8 +16,12 @@ import hashlib
 import itertools
 import json
 from pathlib import Path
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from repo_paths import repo_path  # noqa: E402
+
 REPORTS = ROOT / 'quality_reports/reports'
 CHECKPOINT = REPORTS / '2026-09-17_complete-checkpoint-package/all_18/data/runs.csv'
 LIVE = REPORTS / '2026-09-17_live-check-and-checkpoint/work'
@@ -436,7 +440,8 @@ class Inventory:
             require(original['job'] == job and original['protocol_sha256'] == protocol, 'original identity differs')
             require(original_path.parent.parent.name == job_id(job), 'original attempt belongs to another job')
             expected_folder = absolute(previous['existing_manifest']).parent / 'runs' / protocol / job_id(job)
-            require(original_path.parent.parent == expected_folder, 'original attempt is outside its manifest')
+            require(repo_path(original_path.parent.parent) == repo_path(expected_folder),
+                    'original attempt is outside its manifest')
             state_path = original_path.parent / 'state.json'
             if entry in overlay['pending_first_requests']:
                 self.pin(entry['original_state'], entry['original_state_sha256'])

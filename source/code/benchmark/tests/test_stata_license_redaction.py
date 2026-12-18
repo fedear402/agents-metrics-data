@@ -14,7 +14,7 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 BENCHMARK_DIR = PROJECT_ROOT / "code" / "benchmark"
-SITE_DIR = PROJECT_ROOT / "code" / "falstuff_site"
+SITE_DIR = PROJECT_ROOT / "code" / "site"
 sys.path.insert(0, str(BENCHMARK_DIR))
 sys.path.insert(0, str(SITE_DIR))
 

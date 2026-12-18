@@ -25,6 +25,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "code" / "benchmark"))
 
 import paper_table1  # noqa: E402
 from paper_numbers import fixed  # noqa: E402
+from manuscript_export import skip_if_six_model_export  # noqa: E402
 
 MANUSCRIPT = PROJECT_ROOT / "paper" / "manuscript"
 INSTALLED = MANUSCRIPT / "tables" / "main_results.tex"
@@ -192,6 +193,7 @@ def test_command_line_writes_either_table(tmp_path: Path) -> None:
 
 @requires_manuscript
 def test_installed_tables_are_the_generator_output_for_the_main_analysis() -> None:
+    skip_if_six_model_export(INSTALLED)
     hint = "rerun 'uv run --no-sync python code/paper/manuscript.py --analysis data/analysis/main'"
     assert INSTALLED.read_text() == paper_table1.render(ANALYSIS), f"main_results.tex is stale; {hint}"
     # The paper reports no p-value table; the manuscript holds no copy of it.
@@ -202,6 +204,7 @@ def test_installed_tables_are_the_generator_output_for_the_main_analysis() -> No
 
 @requires_manuscript
 def test_every_printed_number_matches_the_analysis_files(contrasts, bootstrap) -> None:
+    skip_if_six_model_export(INSTALLED)
     lines = INSTALLED.read_text().splitlines()
     checked: set[int] = set()
 

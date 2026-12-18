@@ -14,18 +14,18 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "falstuff_site"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "site"))
 
 import build_public_site  # noqa: E402
 import build_task_pages  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-SITE_DIR = PROJECT_ROOT / "code" / "falstuff_site"
+SITE_DIR = PROJECT_ROOT / "code" / "site"
 TASKS_DIR = SITE_DIR / "tasks"
 
 TASK_NUMBER_RE = re.compile(r"\bT\d{2}\b")
 REPO_PATH_RE = re.compile(
-    r"literature/|quality_reports/|data/tasks|textbooks/pdfs|/Users/|\.\./\.\./(?!explore\.html|tokens\.css|base\.css|explore\.css|tasks\.css|presentation\.html|tasks/)"
+    r"literature/|agent_reports/|quality_reports/|data/tasks|textbooks/pdfs|/Users/|\.\./\.\./(?!explore\.html|tokens\.css|base\.css|explore\.css|tasks\.css|presentation\.html|tasks/)"
 )
 MECHANICAL_ARTICLE_PHRASES = (
     "targets its main failure mode",

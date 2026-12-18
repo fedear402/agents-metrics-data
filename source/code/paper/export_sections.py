@@ -296,8 +296,8 @@ def export(source, out):
     source = source.resolve()
     out = out.resolve()
     labels, citations = references(source)
-    dependencies = {source / name for name in ("main.tex", "preamble.tex", "numbers.tex", "numbers_pending.tex", "refs.bib", "AEA.cls", "aea.bst")}
-    dependencies.update(source / "build" / f"{name}.aux" for name in ("main_body", "supplemental_appendix"))
+    dependencies = {source / name for name in ("main_aer.tex", "preamble.tex", "numbers.tex", "numbers_pending.tex", "refs.bib", "AEA.cls", "aea.bst")}
+    dependencies.update(source / "build" / f"{name}.aux" for name in ("main_aer_body", "main_aer_appendix"))
     units = []
     def add(name, title, path, start, end, level):
         units.append(dict(name=name, title=title, source=str(path.relative_to(source)), start=start, end=end, level=level, raw=read(path)[start:end]))
@@ -309,7 +309,7 @@ def export(source, out):
         raise ValueError("Abstract environment missing")
     add("abstract", "Abstract", front, abstract.start(), abstract.end(), 1)
     add("frontmatter", "Front matter", front, 0, len(front_text), 0)
-    main = read(source / "main.tex")
+    main = read(source / "main_aer.tex")
     # Front matter already contains the abstract. Parent sections contain all
     # their subsections, so only complete source files enter the combined paper.
     whole_order = [(-1, "frontmatter")]
@@ -331,7 +331,7 @@ def export(source, out):
             child = prefix + "__".join(slug(h["title"]) for h in [*parents, section])
             add(child, section["title"], path, section["start"], min(section["end"], document_end if document_end >= 0 else len(text)), section["level"])
     # The compiled bibliography is the exact LaTeX that prints the references.
-    bibliography = source / "build/main_body.bbl"
+    bibliography = source / "build/main_aer_body.bbl"
     dependencies.add(bibliography)
     add("references", "References", bibliography, 0, len(read(bibliography)), 1)
     bibliography_command = re.search(r"\\bibliography\s*\{[^}]+\}", mask(main))

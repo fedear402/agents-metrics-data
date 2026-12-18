@@ -31,7 +31,7 @@ runs.csv,provider_ok,True when every model call returned. Empty for 1440 early G
 runs.csv,task_censored,True when a model call stopped at the time limit. Empty for 1440 early GPT-5.6 Luna records.
 runs.csv,record_status,"Harness status of the record (completed, provider_timeout, historical_completed). Empty for most runs."
 runs.csv,protocol_violation,"True when the access review of the run found a write outside its workspace (2 runs). Empty when the record holds no review result."
-runs.csv,access_review_status,"Access review field of the record. pending_post_collection: the collector wrote this value when the run ended, and the record was not updated afterwards. historical_review: a record of an earlier collection, reviewed under that collection's procedure. confirmed_external_environment_write: 2 Claude Sonnet 4.6 runs that wrote outside their workspace. The primary outcome does not use this field."
+runs.csv,access_review_status,"Access review field of the record. pending_post_collection: the collector wrote this value when the run ended, and the record was not updated afterwards. historical_review: a record of an earlier collection, reviewed under that collection's procedure. confirmed_external_environment_write: 2 Claude Sonnet 4.6 runs that wrote outside their workspace. analysis/access_command_scan.csv and code/scan_commands.py give the post-collection scan of all 79,403 constrained-agent commands (0 reference or catalog reads). The primary outcome does not use this field."
 runs.csv,cost_usage_complete,True when every model call has a complete token usage record.
 runs.csv,main_input_tokens,"Input tokens of the model calls, cached input included."
 runs.csv,main_output_tokens,Output tokens of the model calls.
@@ -100,3 +100,21 @@ run_pricing.csv,priced_cache_write_input_tokens,Input tokens priced at the cache
 run_pricing.csv,cost_usd,Cost of the run in US dollars at the published API list prices of each model and token type. Empty for 1 run without usage data.
 run_pricing.csv,cost_pricing_complete,False for the 1 run without usage data.
 run_pricing.csv,cost_pricing_issue,"estimated_from_stream: usage rebuilt from the saved event stream (2 runs); missing_or_invalid_usage: no price (1 run). Empty otherwise."
+access_command_scan.csv,model,"Model of the run (runs.csv), or pooled for all six models combined."
+access_command_scan.csv,agent_runs,Number of constrained-agent runs in analysis/runs.csv.
+access_command_scan.csv,runs_with_stream,"Constrained-agent runs with at least one provider_attempt*.stdout stream log (the 4 runs without one are environment-recovery runs, including the 2 confirmed_external_environment_write runs)."
+access_command_scan.csv,commands_scanned,Total shell commands and tool uses parsed from provider_attempt*.stdout.
+access_command_scan.csv,ref_runs,"Constrained-agent runs with a command naming reference.json, catalog.json, data/tasks, or reference_implementations."
+access_command_scan.csv,ref_commands,Total matched commands for ref_runs.
+access_command_scan.csv,net_runs,Constrained-agent runs with a curl or wget command.
+access_command_scan.csv,net_commands,Total matched commands for net_runs.
+access_command_scan.csv,install_runs,"Constrained-agent runs with a package installation command (pip, install.packages, ssc install, net install, or uv pip install)."
+access_command_scan.csv,install_commands,Total matched commands for install_runs.
+access_command_scan.csv,root_list_runs,Constrained-agent runs with a directory listing of the collection project root.
+access_command_scan.csv,root_list_commands,Total matched commands for root_list_runs.
+access_command_scan.csv,other_run_dir_runs,Constrained-agent runs whose command text contains a prospective_task_* token different from the run's own cwd.
+access_command_scan.csv,other_run_dir_commands,Total matched commands for other_run_dir_runs.
+access_command_scan.csv,tmp_list_runs,Constrained-agent runs with an ls or find command on /tmp or /private/tmp.
+access_command_scan.csv,tmp_list_commands,Total matched commands for tmp_list_runs.
+access_command_scan.csv,tmp_write_runs,Constrained-agent runs with a command writing a file under /tmp.
+access_command_scan.csv,tmp_write_commands,Total matched commands for tmp_write_runs.

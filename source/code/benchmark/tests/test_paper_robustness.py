@@ -16,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT / "code" / "benchmark"))
 
 import paper_robustness as pr  # noqa: E402
+from manuscript_export import skip_if_six_model_export  # noqa: E402
 
 ANALYSIS = PROJECT_ROOT / "data" / "analysis" / "main"
 MANUSCRIPT = PROJECT_ROOT / "paper" / "manuscript"
@@ -155,6 +156,7 @@ def test_prose_claims_hold(result):
 @requires_analysis
 @pytest.mark.skipif(not INSTALLED.exists(), reason="the manuscript table is not installed")
 def test_installed_table_is_current(result):
+    skip_if_six_model_export(INSTALLED)
     assert INSTALLED.read_text() == pr.render_table(result[0]["table"], result[0]["info"])
 
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-SITE_DIR = Path(__file__).resolve().parents[2] / "falstuff_site"
+SITE_DIR = Path(__file__).resolve().parents[2] / "site"
 sys.path.insert(0, str(SITE_DIR))
 
 import build_public_site  # noqa: E402
@@ -131,7 +131,7 @@ def test_site_contains_only_the_paper_sample() -> None:
     assert "extraResults" not in site
     assert "deepseek" not in site["runTraceIndex"]["models"]
     assert "sample-switch" not in read("explore.html")
-    for payload, models in ((site, ("sonnet", "luna")),):
+    for payload, models in ((site, ("sonnet", "luna", "haiku", "luna6", "opus", "sol")),):
         assert {row["id"] for row in payload["models"]} == set(models)
         expected_n = len(rows)
         expected_passed = sum(truth(row["primary"]) for row in rows)
@@ -149,9 +149,13 @@ def test_site_contains_only_the_paper_sample() -> None:
 
 
 def test_website_title_matches_manuscript() -> None:
-    frontmatter = (SITE_DIR.parents[1] / "paper/manuscript/sections/00_frontmatter.tex").read_text()
     title = "AI Agents and Prompt Engineering in Econometric Coding"
-    assert title in frontmatter.replace("\\\\", " ").replace("  ", " ")
+    pnas_header = (SITE_DIR.parents[1] / "paper/pnas/draft_pnas.md").read_text(encoding="utf-8")
+    assert title in pnas_header
+    frontmatter_path = SITE_DIR.parents[1] / "paper/manuscript/sections/00_frontmatter.tex"
+    if frontmatter_path.is_file():
+        frontmatter = frontmatter_path.read_text(encoding="utf-8")
+        assert title in frontmatter.replace("\\\\", " ").replace("  ", " ")
     for name in SOURCE_PAGES:
         assert title in read(name)
 

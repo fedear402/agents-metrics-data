@@ -88,7 +88,9 @@ def test_citations_structure_and_opening_paragraph_are_preserved():
     expected.remove(tasks_table)
     expected.remove(':::')
     # The 2026-10-29 review fixes add Table S4, the inference of the Table 1 contrasts.
-    expected += ['::: {#tab:table1_inference .table generate="table1_inference"}', ':::']
+    expected += ['::: {#tab:table1_inference .table generate="table1_inference" leading="9"}', ':::']
+    # Raul's Overleaf edit of 2026-10-30 widens the statement column of Table S2.
+    expected = [line.replace('widths="3.1cm,10.0cm"', 'widths="3.1cm,12.9cm"') for line in expected]
     assert sorted(expected) == sorted(blocks)
     assert blocks.index(design) < blocks.index('::: {#fig:prompt_agency .figure file="prompt_agency.pdf"}')
     # Table S1, removed on 2026-10-27, held the only citation of callaway2021did. Raul's Overleaf edit of
@@ -121,19 +123,22 @@ def test_citations_structure_and_opening_paragraph_are_preserved():
     assert opening == after.strip().split('\n\n')[0]
 
 
-# Raul's abstract (Overleaf 5d7b778), with the cost and silent-failure wording of the 2026-10-29 review fixes.
+# Raul's abstract of 2026-10-30 (Overleaf commit f64e09e), with number variables in place of the values.
 RAUL_ABSTRACT = (
-    "We study how large language models write econometric code. On 40 tasks in Stata, R, and Python, each with a "
-    "known correct answer, we vary whether the *prompt* includes an example and the degree of *agency*, from a chatbot "
-    "that only writes the script to an agent that also runs and revises it. Across {{numModelsWord}} models, the agent "
-    "raises the share of runs that return the correct answer from {{numPooledChatbotRounded}} to "
-    "{{numPooledAgentRounded}} percent. Letting the chatbot revise its script after an error already achieves most of "
-    "this gain. The example and the language matter more under the chatbot than under the agent, which also narrows "
-    "the differences between models. Agent runs cost {{numAllMeanCostAgencyRatio}} times as much as chatbot runs, but "
-    "each additional correct answer costs between \\${{numIncrementalCpsLunaSix}} and \\${{numIncrementalCpsOpus}}, depending "
-    "on the model. The agent removes almost all failures in which the script does not run or does not return every "
-    "result, but only about half of the silent failures, in which the script runs and returns a wrong value. Most remaining failures are therefore silent, so "
-    "researchers who use AI agents still need to check the estimates.")
+    "We study how large language models write the code for statistical and econometric analysis. We assign "
+    "{{numModelsWord}} major models 40 different tasks in Stata, R, and Python, with different _prompts_ and "
+    "different degrees of _agency_. The _prompt_ is either only the statement of the task or a prompt that has a "
+    "related code example. The least agentic version, the _chatbot_, just writes the code, and a more agentic "
+    "version can run and revise its code and decide when to stop. We find that more agency raises success from "
+    "{{numPooledChatbotRounded}} to {{numPooledAgentRounded}} percent. Letting the chatbot revise its script "
+    "achieves most of this gain. The example and the language matter more for the chatbot than for the agent, "
+    "which also narrows the differences between models. An agent's runs cost {{numAllMeanCostAgencyRatio}} times "
+    "as much as chatbot runs, and the cost of an additional correct answer ranges from "
+    "\\${{numIncrementalCpsLunaSix}} to \\${{numIncrementalCpsOpus}}, depending on the model. The agent removes "
+    "almost all _loud_ failures, which occur when the script does not run or does not return every result. On the"
+    " other hand, it removes only about half of the _silent_ failures, those in which the script runs but returns"
+    " a wrong value. As a result, most of the failures that remain are silent, so researchers who use AI agents "
+    "still need to check the code, even when it seems to work.")
 
 
 def test_abstract_is_the_authors_text():
@@ -179,3 +184,24 @@ def test_robustness_panels_are_separated_by_a_rule_and_space():
     for name in ('robustness_inference', 'robustness_scoring'):
         part = b.TABLES[name]()
         assert 'Panel' not in part and r'\toprule' in part and r'\bottomrule' in part
+
+
+def test_nber_parts_follow_the_nber_section_order():
+    parts, abstract, items = b.nber_parts(b.HERE / 'human_pnas.md')
+    assert list(parts) == ['sections/01_introduction', 'sections/02_background', 'sections/03_experimental_design',
+                           'sections/04_preliminary_results', 'sections/05_cost_efficiency',
+                           'sections/06_conclusion', 'appendix/A_tasks_scoring', 'appendix/B_failure_types',
+                           'appendix/C_costs', 'appendix/D_robustness', 'appendix/E_task_statements']
+    heads = [re.match(r'# ([^{\n]+)', text.lstrip()) for text in parts.values()]
+    assert [h.group(1).strip() if h else None for h in heads] == [
+        None, 'Related Literature', 'Design', 'Results', 'Cost and Runtime', 'Conclusion',
+        'Protocol, Tasks, Prompts, and Scoring', 'Failure Types', 'Costs, Repeated Runs, and Runtime', 'Robustness',
+        'Task Statements']
+    text = ''.join(parts.values()) + abstract + ''.join(items.values())
+    assert '{{' not in text and 'Materials and Methods' not in text
+    assert parts['sections/02_background'].split('\n', 2)[1].strip() == '' and b.NBER_LITERATURE in parts[
+        'sections/02_background']
+
+
+def test_nber_bibtex_has_no_dataset_type():
+    assert '@dataset' not in b.nber_bibtex() and 'year = {2026}' in b.nber_bibtex()

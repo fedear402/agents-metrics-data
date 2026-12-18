@@ -738,3 +738,29 @@ def test_wcb_method_gate_still_rejects_plain_ols_script(tmp_path: Path) -> None:
 
     assert passed is False
     assert notes
+
+
+def test_main_refuses_to_overwrite_reports_from_an_empty_runs_dir(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """agents-metrics-code-1: an empty runs folder must not replace a report."""
+    import pytest
+
+    runs_dir = tmp_path / "runs"
+    out_dir = runs_dir / "_working"
+    out_dir.mkdir(parents=True)
+    kept = '{"n_saved_records": 3495}\n'
+    for name in ("task_success_report.json", "strict_posthoc_report.json"):
+        (out_dir / name).write_text(kept)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["strict_posthoc.py", "--runs-dir", str(runs_dir), "--out-dir", str(out_dir)],
+    )
+
+    with pytest.raises(SystemExit) as stop:
+        strict_posthoc.main()
+
+    assert stop.value.code not in (0, None)
+    for name in ("task_success_report.json", "strict_posthoc_report.json"):
+        assert (out_dir / name).read_text() == kept

@@ -61,7 +61,7 @@ def pandoc(text, source, target):
 
 def references(source):
     labels, citations = {}, {}
-    for name in ("supplemental_appendix", "main_body"):
+    for name in ("main_aer_appendix", "main_aer_body"):
         for line in (source / "build" / f"{name}.aux").read_text().splitlines():
             if line.startswith(r"\newlabel{"):
                 key, value = groups(line[len(r"\newlabel"):])
@@ -143,9 +143,9 @@ def prepare(out):
     if out.exists():
         raise ValueError("Use a new output directory to preserve existing inputs")
     files = list((source / "sections").glob("0[1-6]*.tex"))
-    dependencies = [source / "numbers.tex", source / "numbers_pending.tex", source / "preamble.tex", source / "refs.bib", source / "main_body.tex"]
-    dependencies += [source / "build" / f"{name}.{ext}" for name in ("main_body", "supplemental_appendix") for ext in ("aux", "pdf")]
-    aux_time = (source / "build/main_body.aux").stat().st_mtime
+    dependencies = [source / "numbers.tex", source / "numbers_pending.tex", source / "preamble.tex", source / "refs.bib", source / "main_aer_body.tex"]
+    dependencies += [source / "build" / f"{name}.{ext}" for name in ("main_aer_body", "main_aer_appendix") for ext in ("aux", "pdf")]
+    aux_time = (source / "build/main_aer_body.aux").stat().st_mtime
     if any(path.stat().st_mtime > aux_time for path in files + dependencies[:4]):
         raise ValueError("Compile the manuscript first: auxiliary labels may be stale")
     out.mkdir(parents=True)

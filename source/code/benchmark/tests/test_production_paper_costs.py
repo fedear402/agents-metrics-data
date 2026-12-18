@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import production_paper_costs as costs
+from manuscript_export import skip_if_six_model_export
 
 
 def sample():
@@ -245,6 +246,7 @@ MANUSCRIPT_COST_SECTION = (Path(__file__).resolve().parents[3]
 
 @pytest.mark.skipif(not MANUSCRIPT_COST_SECTION.exists(), reason='paper/manuscript is not present')
 def test_manuscript_caption_names_separate_linear_cost_axes():
+    skip_if_six_model_export(MANUSCRIPT_COST_SECTION)
     text = MANUSCRIPT_COST_SECTION.read_text()
     # Short caption title plus a normal-case notes block (2026-10-02); the notes end the figure.
     start = text.index('figures/cost_of_correctness.pdf')

@@ -20,6 +20,7 @@ import build_exhibits_full as exhibits  # noqa: E402
 
 sys.path.insert(0, str(PROJECT_ROOT / "code" / "benchmark"))
 from paper_numbers import fixed  # noqa: E402  (half-up rounding shared by the macros and the tables)
+from manuscript_export import skip_if_six_model_export  # noqa: E402
 
 # The Overleaf-synced manuscript is a nested repo excluded from this one by
 # design; a fresh clone lacks it. Manuscript-coupled tests skip cleanly there.
@@ -197,6 +198,7 @@ def test_task_figure_draws_claude_and_transparent_codex_for_all_tasks(
 
 @requires_manuscript
 def test_results_section_keeps_prompt_and_task_figures() -> None:
+    skip_if_six_model_export(MANUSCRIPT / "sections" / "04_preliminary_results.tex")
     results_section = (
         PROJECT_ROOT
         / "paper"
@@ -211,6 +213,7 @@ def test_results_section_keeps_prompt_and_task_figures() -> None:
 
 @requires_manuscript
 def test_coding_stages_stay_in_conceptual_prose_and_out_of_figure_one() -> None:
+    skip_if_six_model_export(MANUSCRIPT / "sections" / "01_introduction.tex")
     # The current design figure renders from code/exhibits/final_fig_design.tex
     # through code/benchmark/production_paper_figures.py.
     figure_sources = [
@@ -332,6 +335,8 @@ def test_final_exhibit_pipeline_uses_current_analysis_tree() -> None:
 
 @requires_manuscript
 def test_manuscript_tables_match_generated_estimates_and_standard_errors() -> None:
+    skip_if_six_model_export(MANUSCRIPT / "sections" / "04_preliminary_results.tex",
+                             MANUSCRIPT / "tables" / "main_results.tex")
     with (CURRENT_ANALYSIS / "tables" / "regression_contrasts.csv").open(newline="") as source:
         contrasts = {(row["model"], row["contrast"]): row for row in csv.DictReader(source)}
     results_section = (MANUSCRIPT / "sections" / "04_preliminary_results.tex").read_text()
@@ -458,7 +463,11 @@ def test_active_manuscript_avoids_rejected_reader_facing_term() -> None:
         *sorted((manuscript / "appendix").glob("*.tex")),
         manuscript / "main.tex",
         manuscript / "main_body.tex",
-        manuscript / "supplemental_appendix.tex",
+        manuscript / "main_appendix.tex",
+        manuscript / "main_aer.tex",
+        manuscript / "main_aer_body.tex",
+        manuscript / "main_aer_appendix.tex",
+        manuscript / "standard_format.tex",
     ]
     violations = [
         str(path.relative_to(manuscript))
@@ -503,6 +512,7 @@ def test_gate_by_software_table_rows_sum_to_the_paper_sample() -> None:
     """The installed table by language holds 18 cells of 800 current runs, in 9 rows, plus 3 rows that
     pool the three programming languages (6 cells of 2,400 runs). The pooled rows replace the
     former Table B1 (2026-10-01 appendix reductions, proposal B5)."""
+    skip_if_six_model_export(MANUSCRIPT / "tables" / "appendix_gate_by_software.tex")
     table = (MANUSCRIPT / "tables" / "appendix_gate_by_software.tex").read_text()
     generated = (CURRENT_ANALYSIS / "tables" / "appendix_gate_by_software.tex").read_text()
     assert generated in table

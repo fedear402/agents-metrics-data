@@ -9,18 +9,22 @@ from collections import Counter
 from pathlib import Path
 
 
-SITE_DIR = Path(__file__).resolve().parents[2] / "falstuff_site"
+SITE_DIR = Path(__file__).resolve().parents[2] / "site"
 sys.path.insert(0, str(SITE_DIR))
 
 import build_run_traces  # noqa: E402
 
 
-# The two models of the current forty-task paper sample.
+# The six models of the paper sample.
 EXPECTED_MODELS = {
     "sonnet": {"label": "Claude Sonnet 4.6"},
     "luna": {"label": "GPT-5.6 Luna"},
+    "haiku": {"label": "Claude Haiku 5.5"},
+    "luna6": {"label": "GPT-6 Luna"},
+    "opus": {"label": "Claude Opus 5.5"},
+    "sol": {"label": "GPT-6 Sol"},
 }
-MAIN_RUNS = SITE_DIR.parents[1] / "data/analysis/main/data/runs.csv"
+MAIN_RUNS = SITE_DIR.parents[1] / "data/analysis/six_models/data/runs.csv"
 
 
 def test_trace_builder_defines_all_public_models() -> None:

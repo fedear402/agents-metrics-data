@@ -84,6 +84,7 @@ from scipy.stats import t as tdist
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'code/benchmark'))
 from paper_numbers import fixed  # noqa: E402
+from repo_paths import repo_path  # noqa: E402
 
 RELATION = ROOT / 'data/production/main/fewshot_example_relation.csv'
 SEED = 20260930
@@ -587,7 +588,7 @@ def dataset_groups(catalog: dict) -> dict[str, str]:
     """Task -> input dataset id (the catalog data_path relative to the repository root)."""
     out = {}
     for task, rec in catalog.items():
-        path = Path(rec['data_path']).resolve()
+        path = repo_path(rec['data_path']).resolve()
         out[task] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     return out
 
