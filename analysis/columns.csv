@@ -24,14 +24,14 @@ runs.csv,record_path,"Run record (run_record.json), relative to the repository r
 runs.csv,record_sha256,SHA-256 of the run record.
 runs.csv,output_path,"Scored output file (result.json for Python and R, the Stata log or printed output for Stata), relative to the repository root."
 runs.csv,output_sha256,SHA-256 of the scored output file. Empty when the run left no output file.
-runs.csv,parse_rule,"JSON repair rule recorded by an earlier analysis, for 7,560 Claude Sonnet 4.6 and GPT-5.6 Luna runs. Empty for the other runs. extraction gives the rule of the primary outcome."
+runs.csv,parse_rule,"JSON repair rule recorded by an earlier analysis, for 7,200 Claude Sonnet 4.6 and GPT-5.6 Luna runs. Empty for the other runs. extraction gives the rule of the primary outcome."
 runs.csv,scoring_notes,"Reasons why checks failed, separated by "" | "". Empty for successes."
 runs.csv,cost_context,Collection protocol hash used to group runs for pricing. Empty for most runs.
-runs.csv,provider_ok,True when every model call returned. Empty for 1440 early GPT-5.6 Luna records.
-runs.csv,task_censored,True when a model call stopped at the time limit. Empty for 1440 early GPT-5.6 Luna records.
+runs.csv,provider_ok,True when every model call returned. Empty for 1,360 early GPT-5.6 Luna records.
+runs.csv,task_censored,True when a model call stopped at the time limit. Empty for 1,360 early GPT-5.6 Luna records.
 runs.csv,record_status,"Harness status of the record (completed, provider_timeout, historical_completed). Empty for most runs."
 runs.csv,protocol_violation,"True when the access review of the run found a write outside its workspace (2 runs). Empty when the record holds no review result."
-runs.csv,access_review_status,"Access review field of the record. pending_post_collection: the collector wrote this value when the run ended, and the record was not updated afterwards. historical_review: a record of an earlier collection, reviewed under that collection's procedure. confirmed_external_environment_write: 2 Claude Sonnet 4.6 runs that wrote outside their workspace. analysis/access_command_scan.csv and code/scan_commands.py give the post-collection scan of all 79,403 constrained-agent commands (0 reference or catalog reads). The primary outcome does not use this field."
+runs.csv,access_review_status,"Access review field of the record. pending_post_collection: the collector wrote this value when the run ended, and the record was not updated afterwards. historical_review: a record of an earlier collection, reviewed under that collection's procedure. confirmed_external_environment_write: 2 Claude Sonnet 4.6 runs that wrote outside their workspace. analysis/access_command_scan.csv and code/scan_commands.py give the post-collection scan of all 77,663 constrained-agent commands (0 reference or catalog reads). The primary outcome does not use this field."
 runs.csv,cost_usage_complete,True when every model call has a complete token usage record.
 runs.csv,main_input_tokens,"Input tokens of the model calls, cached input included."
 runs.csv,main_output_tokens,Output tokens of the model calls.
@@ -70,7 +70,7 @@ term_checks.csv,estimate_pass,"False when the reported value is missing or non-f
 term_checks.csv,exact_estimate_pass,"broad_ar_confidence_set only: True when accepts_zero or unbounded equals the reference integer. Empty for the other tasks."
 term_checks.csv,alternative_method,Wrong-method alternative that the value is closer to than to every accepted value (code/scoring_alternatives.json). Empty otherwise.
 term_checks.csv,alternative_value,Value of that alternative.
-se_checks.csv,position_id,Run identifier (runs.csv). The file covers the nine tasks with a scored standard error.
+se_checks.csv,position_id,Run identifier (runs.csv). The file covers the eight tasks with a scored standard error.
 se_checks.csv,task,Task name.
 se_checks.csv,term,Estimand whose standard error is scored.
 se_checks.csv,se_got,Reported standard error used by the scoring. Empty when missing.

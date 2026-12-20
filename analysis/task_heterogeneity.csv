@@ -68,9 +68,6 @@ hard_rolling,self_repair,360,345,95.83333333333334
 hard_truncated_normal_effects,agent,360,352,97.77777777777777
 hard_truncated_normal_effects,chatbot,360,284,78.88888888888889
 hard_truncated_normal_effects,self_repair,360,315,87.5
-iv2sls_robust,agent,360,284,78.88888888888889
-iv2sls_robust,chatbot,360,197,54.72222222222223
-iv2sls_robust,self_repair,360,228,63.33333333333333
 logit,agent,360,357,99.16666666666667
 logit,chatbot,360,358,99.44444444444444
 logit,self_repair,360,360,100.0

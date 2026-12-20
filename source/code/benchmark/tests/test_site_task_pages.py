@@ -55,7 +55,7 @@ def prose_word_count(body: str) -> int:
 
 
 def analyzed_task_ids() -> list[str]:
-    return list(json.loads(read(PROJECT_ROOT / "data/analysis/main/data/catalog.json")))
+    return list(json.loads(read(PROJECT_ROOT / "data/analysis/six_models/data/catalog.json")))
 
 
 def test_every_analyzed_task_has_a_page() -> None:
@@ -83,7 +83,7 @@ def test_catalog_lists_every_generated_page() -> None:
         assert (TASKS_DIR / entry["slug"] / "index.html").is_file(), entry["slug"]
     statuses = {entry["status"] for entry in manifest}
     assert statuses == {"production"}
-    assert len(manifest) == 40
+    assert len(manifest) == len(analyzed_task_ids())
 
 
 def test_pages_carry_no_task_number_and_no_repository_path() -> None:
@@ -103,7 +103,7 @@ def test_analyzed_page_binds_the_explorer_permalink() -> None:
 
 
 def test_every_task_page_uses_one_template() -> None:
-    """All 40 pages show the task, the data, the reference output, and task success the same way."""
+    """All pages show the task, the data, the reference output, and task success the same way."""
     for tid in analyzed_task_ids():
         text = read(TASKS_DIR / tid / "index.html")
         for marker in ('id="the-task"', "Task statement", "<h3>Data</h3>", "Required output",
@@ -118,7 +118,11 @@ def test_scored_standard_errors_appear_on_their_task_pages() -> None:
     sys.path.insert(0, str(PROJECT_ROOT / "code" / "paper"))
     import se_scoring
 
-    for tid, terms in se_scoring.spec().items():
+    sample = set(analyzed_task_ids())
+    # The scoring specification keeps the tasks of the stored runs. Pages exist for the analysis sample.
+    scored = [tid for tid in se_scoring.spec() if tid in sample]
+    assert scored
+    for tid in scored:
         text = read(TASKS_DIR / tid / "index.html")
         assert "Reference standard error" in text, tid
         assert "are also scored" in text, tid
@@ -361,5 +365,5 @@ def test_build_needs_only_paper_sources(tmp_path: Path, monkeypatch: pytest.Monk
         monkeypatch.setattr(build_task_pages, name, reject_nonpaper_input)
     monkeypatch.setattr(build_task_pages, "OUT_DIR", tmp_path / "tasks")
     entries = build_task_pages.build()
-    assert len(entries) == 40
+    assert len(entries) == len(analyzed_task_ids())
     assert {entry["status"] for entry in entries} == {"production"}

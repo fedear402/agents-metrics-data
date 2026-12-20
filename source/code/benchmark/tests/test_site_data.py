@@ -189,7 +189,7 @@ def test_site_task_names_match_the_paper() -> None:
         assert task["group"] != "Other"
     keys = [(task["groupOrder"], task["orderInGroup"]) for task in payload["tasks"]]
     assert keys == sorted(keys)
-    assert [task["order"] for task in payload["tasks"]] == list(range(1, 41))
+    assert [task["order"] for task in payload["tasks"]] == list(range(1, len(payload["tasks"]) + 1))
     ppml = next(task for task in payload["tasks"] if task["id"] == "lp04_ppml")
     assert "poisson" in (ppml["title"] + " " + ppml["group"] + " " + ppml["keywords"]).lower()
 

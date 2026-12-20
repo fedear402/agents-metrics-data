@@ -17,6 +17,12 @@ A success whose scored value is closer to a listed wrong-method value than to th
 accepted value becomes a silent failure. data/alternative_checks.csv lists every changed value.
 The comparisons with the two-model analysis use the outcome before this check, because the
 two-model analysis does not apply it.
+
+The analysis sample leaves out the tasks of six_models.EXCLUDED_TASKS (decision record
+2026-12-19_iv2sls-task-removed.md). six_models.load() drops their runs, and load_sources() drops
+their pricing rows and catalog entries. The stored run records keep them. The two comparisons with
+the two-model analysis use the collected runs of all 40 tasks, because that analysis has 40 tasks.
+Every count (tasks, clusters, degrees of freedom, runs per point) comes from the data.
 """
 from __future__ import annotations
 
@@ -41,6 +47,7 @@ import six_models as six  # noqa: E402
 import production_statistics as statistics  # noqa: E402
 import paper_robustness as robustness  # noqa: E402
 import scoring_alternatives as alternatives  # noqa: E402
+from paper_appendix_numbers import hand_audit_macros  # noqa: E402
 from paper_numbers import fixed  # noqa: E402
 
 OUT = ROOT / 'data/analysis/six_models'
@@ -81,12 +88,18 @@ def source_paths():
             *[six.NEW / f'{key}_paper_{kind}.csv' for key in six.NEW_KEYS.values() for kind in ('rows', 'pricing')]]
 
 
-def validate_design(runs):
+def validate_design(runs, tasks=six.TASKS, excluded=six.EXCLUDED_TASKS):
+    """The complete balanced design of the analysis sample, without the excluded tasks."""
     expected = set(itertools.product(sorted(runs.task.unique()), six.ORDER, six.PLATFORMS,
-                                     ['zero_shot', 'few_shot'], six.AGENCIES))
+                                     six.PROMPTS, six.AGENCIES))
     counts = runs.groupby(CELL_KEYS).size()
-    if len(runs) != 43200 or runs.task.nunique() != 40 or set(counts.index) != expected or not counts.eq(10).all():
-        raise ValueError('The analysis requires all 43,200 runs in 4,320 complete design cells')
+    cells = tasks * len(six.ORDER) * six.CELLS_PER_TASK
+    if (len(runs) != cells * six.REPETITIONS or runs.task.nunique() != tasks or set(counts.index) != expected
+            or not counts.eq(six.REPETITIONS).all()):
+        raise ValueError(f'The analysis requires all {cells * six.REPETITIONS:,} runs in {cells:,} complete design cells')
+    present = sorted(set(runs.task) & set(excluded))
+    if present:
+        raise ValueError(f'The analysis sample holds excluded tasks: {present}')
     if runs.position_id.duplicated().any() or runs.record_path.duplicated().any():
         raise ValueError('Duplicate selected position or record')
     reps = runs.groupby(CELL_KEYS).rep.apply(lambda s: sorted(s.astype(int)))
@@ -99,16 +112,39 @@ def load_sources():
     if order != six.ORDER:
         raise ValueError(f'All six models are required: {skipped}')
     runs = runs.drop(columns='cost_usd')
-    pricing = pd.concat([pd.read_csv(OLD / 'data/run_pricing.csv'),
-                         *[pd.read_csv(six.NEW / f'{key}_paper_pricing.csv') for key in six.NEW_KEYS.values()]],
-                        ignore_index=True)
+    pricing = six.drop_excluded(collected_pricing())
     validate_design(runs)
     if pricing.record_path.duplicated().any() or set(pricing.record_path) != set(runs.record_path):
         raise ValueError('The pricing ledger does not match the selected records')
     aligned = runs[['record_path', 'record_sha256']].merge(pricing, on='record_path', validate='one_to_one', suffixes=('', '_pricing'))
     if not aligned.record_sha256.eq(aligned.record_sha256_pricing).all():
         raise ValueError('The pricing ledger identifies different saved records')
-    return runs, pricing, json.loads((OLD / 'data/catalog.json').read_text())
+    catalog = {task: spec for task, spec in json.loads((OLD / 'data/catalog.json').read_text()).items()
+               if task not in six.EXCLUDED_TASKS}
+    if set(catalog) != set(runs.task):
+        raise ValueError('The catalog and the runs name different tasks')
+    return runs, pricing, catalog
+
+
+def collected_pricing():
+    """The pricing rows of all collected runs, with the excluded tasks."""
+    return pd.concat([pd.read_csv(OLD / 'data/run_pricing.csv'),
+                      *[pd.read_csv(six.NEW / f'{key}_paper_pricing.csv') for key in six.NEW_KEYS.values()]],
+                     ignore_index=True)
+
+
+def collected_sources():
+    """The collected runs and pricing rows of all 40 tasks, before the exclusion.
+
+    The two-model analysis has 40 tasks, so the comparisons with it use these rows. Their outcome is the saved
+    outcome before the wrong-method check.
+    """
+    runs, order, skipped = six.load(excluded=())
+    if order != six.ORDER:
+        raise ValueError(f'All six models are required: {skipped}')
+    runs = runs.drop(columns='cost_usd')
+    validate_design(runs, six.COLLECTED_TASKS, ())
+    return runs, collected_pricing()
 
 
 def scorer_paths():
@@ -143,6 +179,9 @@ def score_saved(runs, catalog, out, force=False):
                            else (record.parent / label).read_bytes())
                 channel_hashes.append((row.position_id, label, hashlib.sha256(content).hexdigest()))
     sources['stata_channel_texts'] = hashlib.sha256(json.dumps(channel_hashes).encode()).hexdigest()
+    # The cache holds one row per selected run, so its key names the selection.
+    selection = sorted(zip(runs.position_id, runs.record_sha256))
+    sources['selected_runs'] = hashlib.sha256(json.dumps(selection).encode()).hexdigest()
     key = hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
     cached = (not force and cache.is_file() and all((work / n).is_file() for n in names)
               and json.loads(cache.read_text()).get('key') == key)
@@ -176,7 +215,7 @@ def score_saved(runs, catalog, out, force=False):
                           channel_used='|'.join(scored['channel_used']),
                           channel_conflict_terms='|'.join(scored['channel_conflicts']),
                           se_failed_terms='|'.join(scored['se_failed'])))
-        if (i + 1) % 7200 == 0:
+        if (i + 1) % six.RUNS_PER_MODEL == 0:
             print(f'Raw scoring checked {i + 1:,} of {len(runs):,} runs', flush=True)
     frames = [pd.DataFrame(x) for x in (rows, terms, ses, audit)]
     for name, frame in zip(names, frames):
@@ -210,11 +249,13 @@ def model_cells(runs, outcome='y'):
 
 def regression_contrasts(runs, legacy_check=True):
     """Table 1 contrasts. legacy_check compares Sonnet and Luna with the two-model analysis, which
-    holds only for the outcome before the alternative check."""
+    holds only for the 40 collected tasks and the outcome before the alternative check."""
     cells = model_cells(runs)
     ws = statistics.weights()
     rows = []
     old = pd.read_csv(OLD / 'tables/regression_contrasts.csv').set_index(['model', 'contrast'])
+    tasks = runs.task.nunique()
+    per_model = runs.groupby('model').size()
     for model, members in GROUPS.items():
         pooled = np.mean([cells[m] for m in members], axis=0)
         for contrast, weight in ws.items():
@@ -224,17 +265,21 @@ def regression_contrasts(runs, legacy_check=True):
             informative = int((np.abs(task_values) > 1e-10).sum())
             estimate = 0.0 if abs(estimate) < 1e-10 else float(estimate)
             se = 0.0 if abs(se) < 1e-10 else float(se)
-            p = float(2 * tdist.sf(abs(estimate / se), 39)) if se else None
-            q = tdist.ppf(.975, 39)
-            wcb = old.loc[(model, contrast), 'p_wcb'] if model in ('sonnet', 'luna') else np.nan
+            p = float(2 * tdist.sf(abs(estimate / se), tasks - 1)) if se else None
+            q = tdist.ppf(.975, tasks - 1)
+            # The stored wild bootstrap values belong to the two-model analysis of the 40 collected tasks.
+            wcb = old.loc[(model, contrast), 'p_wcb'] if legacy_check and model in ('sonnet', 'luna') else np.nan
             rows.append(dict(model=model, contrast=contrast, label=statistics.LABELS[contrast], estimate_pp=estimate,
                              se_cr1_pp=se, ci_low_pp=estimate-q*se, ci_high_pp=estimate+q*se, p_cluster_t=p,
-                             n_runs=7200*len(members), effective_tasks=40, informative_tasks=informative, p_wcb=wcb,
+                             n_runs=int(per_model[members].sum()), effective_tasks=tasks,
+                             informative_tasks=informative, p_wcb=wcb,
                              bootstrap_draws=9999 if pd.notna(wcb) else np.nan, member_models=','.join(members)))
     result = pd.DataFrame(rows)
+    if not legacy_check:
+        return result, None
     original = result[result.model.isin(['sonnet', 'luna'])].set_index(['model', 'contrast'])
     diff = max(float((original[c] - old.loc[original.index, c]).abs().max()) for c in ('estimate_pp', 'se_cr1_pp'))
-    if legacy_check and diff > 1e-6:
+    if diff > 1e-6:
         raise ValueError(f'Original model contrasts differ from the established analysis: {diff}')
     return result, diff
 
@@ -304,8 +349,9 @@ def build_robustness(out, runs, catalog, contrasts, estimate_flagged=frozenset()
     full = runs.merge(sch, on='position_id', validate='one_to_one')
     schemes = {name: robust_matrix(model_cells(full, name)) for name in robustness.SCHEMES}
     rng = np.random.default_rng(robustness.SEED)
-    boot = rng.integers(0, 40, size=(robustness.N_BOOT, 40))
-    subsets = np.array([rng.choice(40, robustness.SUBSET, replace=False) for _ in range(robustness.N_RANDOM)])
+    count = len(tasks)
+    boot = rng.integers(0, count, size=(robustness.N_BOOT, count))
+    subsets = np.array([rng.choice(count, robustness.SUBSET, replace=False) for _ in range(robustness.N_RANDOM)])
     rows = []
     for j, contrast in enumerate(robustness.ROWS):
         v = X[:, j]
@@ -313,11 +359,11 @@ def build_robustness(out, runs, catalog, contrasts, estimate_flagged=frozenset()
         mean, se = contrast_se(v, members)
         sed, g = cluster_se(v, groups, members)
         b, r = v[boot].mean(axis=1), v[subsets].mean(axis=1)
-        q, qg = tdist.ppf(.975, 39), tdist.ppf(.975, g-1)
+        q, qg = tdist.ppf(.975, count-1), tdist.ppf(.975, g-1)
         rec = dict(contrast=contrast, label=robustness.LABELS[contrast], est=mean, se=se,
                    ci_task_lo=mean-q*se, ci_task_hi=mean+q*se, dataset_clusters=g, dataset_se=sed,
-                   dataset_lo=mean-qg*sed, dataset_hi=mean+qg*sed, loo_min=((v.sum()-v)/39).min(),
-                   loo_max=((v.sum()-v)/39).max(), boot_lo=np.quantile(b,.025), boot_hi=np.quantile(b,.975),
+                   dataset_lo=mean-qg*sed, dataset_hi=mean+qg*sed, loo_min=((v.sum()-v)/(count-1)).min(),
+                   loo_max=((v.sum()-v)/(count-1)).max(), boot_lo=np.quantile(b,.025), boot_hi=np.quantile(b,.975),
                    r20_p5=np.quantile(r,.05), r20_p95=np.quantile(r,.95),
                    r20_same_sign=float(np.mean(np.sign(r)==np.sign(mean))), models=members,
                    scope='original Sonnet-Luna pair' if members==2 else 'all six models')
@@ -370,6 +416,7 @@ def build_robustness(out, runs, catalog, contrasts, estimate_flagged=frozenset()
                                 failures_removed_range_pp=max(removed.values())-min(removed.values()))
     macros = robustness.macros(table,info)
     robustness.verify_se_claims(info)
+    macros.update(sample_macros(groups, pd.read_csv(out / 'data/se_checks.csv', usecols=['task', 'term'])))
     macros['numRobSeOnlyShiftShareMinRunGap'] = robustness.fixed(
         100*info['se_only_failures']['primary']['min_run_relative_se_error']['applied_shift_share'], 1)
     # Diagnostic only. The primary scoring tolerance remains unchanged.
@@ -396,6 +443,23 @@ def build_robustness(out, runs, catalog, contrasts, estimate_flagged=frozenset()
     (out / 'tables/appendix_robustness.tex').write_text(body)
     write_json(out / 'data/robustness.json',dict(info,macros=macros))
     return macros, info
+
+
+def sample_macros(groups, se_rows):
+    """Counts of the task sample: input datasets, tasks that share one, and scored standard errors.
+
+    groups holds the input dataset of each task, and se_rows the scored standard errors (task, term).
+    """
+    by_dataset = pd.Series(list(groups)).value_counts()
+    shared = by_dataset[by_dataset.gt(1)]
+    word = robustness.WORDS.get(len(shared), str(len(shared)))
+    scored = se_rows.drop_duplicates()
+    macros = {'numDatasets': str(len(by_dataset)), 'numSharedDatasetsWord': word.lower(),
+              'numSharedDatasetsWordCap': word, 'numSharedDatasetTasks': str(int(shared.sum())),
+              'numOwnDatasetTasks': str(int(by_dataset.eq(1).sum())),
+              'numSeScoredTasks': str(scored.task.nunique()), 'numSeScoredValues': str(len(scored))}
+    assert all(k.isalpha() for k in macros), macros
+    return macros
 
 
 def cost_per_success(frame):
@@ -451,12 +515,31 @@ def build_numbers(runs, pricing, contrasts, out, rob_macros, legacy_check=True, 
         left,right = select(agency=a,**kw),select(agency=b,**kw)
         left,right = left[left.cost_usd.notna()],right[right.cost_usd.notna()]
         return (right.cost_usd.mean()-left.cost_usd.mean())/(right.primary.mean()-left.primary.mean())
-    for name,value in [('Models',6),('Tasks',40),('Repetitions',10),('RunsTotal',len(data)),('RunsPerArm',7200),
-                       ('RunsPerPrompt',3600),('TableTotalColumn',7),('PricedRuns',int(data.cost_usd.notna().sum())),
+    def group_size(*keys):
+        # The runs of one group of the balanced design, the same for every group.
+        sizes=data.groupby(list(keys)).size()
+        if sizes.nunique()!=1:
+            raise ValueError(f'Unequal run counts by {keys}')
+        return int(sizes.iloc[0])
+    tasks=data.task.nunique()
+    models=data.model.nunique()
+    # ClusterDf: the degrees of freedom of the cluster t test and the denominator of the F test (tasks minus one).
+    for name,value in [('Models',models),('Tasks',tasks),('ClusterDf',tasks-1),('Repetitions',group_size(*CELL_KEYS)),
+                       ('RunsTotal',len(data)),('RunsPerArm',group_size('model')),
+                       ('RunsPerPrompt',group_size('model','prompt')),('TableTotalColumn',models+1),
+                       ('PricedRuns',int(data.cost_usd.notna().sum())),
                        ('UnpricedRuns',int(data.cost_usd.isna().sum()))]:
         put(name,value,0)
-    for label,value in [('Prompt',7200),('Language',4800),('Failure',14400),('Task',360)]:
-        put('PointRuns'+label,value,0)
+    # Runs behind one point of a figure or one cell of a table.
+    for label,keys in [('Prompt',('agency','prompt')),('Language',('agency','platform')),('Failure',('agency',)),
+                       ('Task',('agency','task')),('ModelAgency',('model','agency')),
+                       ('ModelAgencyLanguage',('model','agency','platform'))]:
+        put('PointRuns'+label,group_size(*keys),0)
+    cost_group=data.model.map({m:g for g,members in six.COST_GROUPS.items() for m in members})
+    group_points=data.groupby([cost_group,'platform','agency']).size()
+    if group_points.nunique()!=1:
+        raise ValueError('Unequal run counts by cost group, language, and agency condition')
+    put('PointRunsCostGroup',int(group_points.iloc[0]),0)
     costliest=data.groupby(['model','platform']).cost_usd.mean().unstack().idxmax(axis=1)
     put('StataCostliestModels',int(costliest.eq('stata').sum()),0)
     # Prose spells out counts below ten.
@@ -601,7 +684,9 @@ def build_numbers(runs, pricing, contrasts, out, rob_macros, legacy_check=True, 
         path=out / f'data/{stem}.csv'
         if path.is_file():
             put(label+'Points',len(pd.read_csv(path)),0)
-    relation=pd.read_csv(robustness.RELATION).set_index('task').relation
+    relation=pd.read_csv(robustness.RELATION).set_index('task').relation.reindex(sorted(data.task.unique()))
+    if relation.isna().any():
+        raise ValueError('A task of the sample has no example relation')
     for values,label in [(['same','partial'],'Same'),(['family','related'],'Related')]:
         tasks=relation[relation.isin(values)].index
         q=select(agency='chatbot')
@@ -680,6 +765,10 @@ def build_numbers(runs, pricing, contrasts, out, rob_macros, legacy_check=True, 
     signs=pd.read_csv(out/'tables/robustness.csv').set_index('contrast').r20_same_sign
     # The PNAS Table S3 omits the Sonnet 4.6 minus GPT-5.6 Luna row.
     put('RobSameSignMinMain',100*signs.drop('MODEL_gap').min())
+    # Hand audit of the original Sonnet-Luna pair: the verdicts of the tasks in the sample.
+    audit,_=hand_audit_macros(set(data.task))
+    n.update(audit)
+    overwritten.update(audit)
     n.update(rob_macros)
     unchanged=sorted(k for k in baseline if k not in overwritten and k not in rob_macros)
     generic_left=[k for k in unchanged if 'Pooled' in k or k.startswith('numAll')]
@@ -698,6 +787,8 @@ def build_numbers(runs, pricing, contrasts, out, rob_macros, legacy_check=True, 
                      unchanged_original_scope_macros=unchanged,
                      original_pair_audit_macros=sorted(k for k in unchanged if k.startswith(('numAudit','numRepairSilent','numRepairIncomplete','numSpurious'))),
                      generic_scope='All, Pooled, total, and pooled failure variables use all six models',
+                     excluded_tasks=list(six.EXCLUDED_TASKS),
+                     hand_audit='numAudit variables use the hand-audit verdicts of the sample tasks (original Sonnet-Luna pair)',
                      silent_reduction_contribution='Sonnet chatbot-to-agent silent-rate decrease divided by six times the pooled decrease',
                      missing_cost='Success rates retain all runs. Cost per success uses priced runs for both total cost and successes.',
                      incremental_cost='Difference in mean costs divided by difference in success within each priced agency subset')
@@ -736,15 +827,18 @@ def build(out=OUT,force=False):
         frame.to_csv(out/f'data/{name}.csv',index=False)
     runs[['position_id','record_path','record_sha256','output_path','output_sha256']].to_csv(out/'data/selected_records.csv',index=False)
     write_json(out/'data/catalog.json',catalog)
-    tolerance_contrasts,legacy_diff=regression_contrasts(tolerance_runs)
+    # The two-model analysis has 40 tasks, so both comparisons with it use the collected runs of all 40 tasks,
+    # with their saved outcome before the alternative check.
+    collected_runs,collected_prices=collected_sources()
+    collected_contrasts,legacy_diff=regression_contrasts(collected_runs)
     contrasts,_=regression_contrasts(runs,legacy_check=False)
     contrasts.to_csv(out/'tables/regression_contrasts.csv',index=False)
     heterogeneity_tests(runs,out)
     checkpoint('contrasts',columns=list(GROUPS),legacy_max_abs_diff=legacy_diff,alternative_check=alternative_summary)
     estimate_flagged=frozenset(flagged.position_id[flagged.kind.eq('estimate')])
     rob_macros,rob_info=build_robustness(out,runs,catalog,contrasts,estimate_flagged)
-    # The two-model comparison of the Sonnet and Luna variables uses the outcome before the alternative check.
-    build_numbers(tolerance_runs,pricing,tolerance_contrasts,out,rob_macros,write=False)
+    # The two-model comparison of the Sonnet and Luna variables uses the collected runs of all 40 tasks.
+    build_numbers(collected_runs,collected_prices,collected_contrasts,out,rob_macros,write=False)
     macros,number_provenance=build_numbers(runs,pricing,contrasts,out,rob_macros,legacy_check=False)
     priced=runs[['record_path','position_id','model','agency','primary']].merge(pricing[['record_path','cost_usd']],on='record_path',validate='one_to_one')
     summary=priced.groupby(['model','agency']).agg(runs=('primary','size'),priced_runs=('cost_usd','count'),successes=('primary','sum'),total_cost_usd=('cost_usd','sum')).reset_index()
@@ -752,7 +846,11 @@ def build(out=OUT,force=False):
     summary['priced_successes']=[int(successes.loc[(r.model,r.agency)]) for r in summary.itertuples()]
     summary['cost_per_success_usd']=summary.total_cost_usd/summary.priced_successes
     summary.to_csv(out/'data/cost_denominators.csv',index=False)
-    receipt=dict(built_at=datetime.now(timezone.utc).isoformat(),runs=len(runs),tasks=40,models=six.ORDER,repetitions=10,
+    tasks=int(runs.task.nunique())
+    receipt=dict(built_at=datetime.now(timezone.utc).isoformat(),runs=len(runs),tasks=tasks,
+                 collected_tasks=six.COLLECTED_TASKS,excluded_tasks=list(six.EXCLUDED_TASKS),
+                 exclusion_record='quality_reports/decision_records/2026-12-19_iv2sls-task-removed.md',
+                 models=six.ORDER,repetitions=six.REPETITIONS,
                  provider_calls=0,submitted_scripts_executed=0,scoring_rule='channel_se',raw_scoring=score_receipt,
                  alternative_check=alternative_summary,
                  legacy_contrast_max_abs_diff=legacy_diff,primary_successes=int(runs.primary.sum()),
@@ -762,15 +860,19 @@ def build(out=OUT,force=False):
                  computation_sources={str(p.relative_to(ROOT)):sha(p) for p in
                                       [Path(__file__),Path(robustness.__file__),Path(statistics.__file__),
                                        Path(alternatives.__file__),alternatives.OUT]},
-                 inference=dict(cluster='task',clusters=40,fixed_effects='model-by-task in each combined column',
-                                pooled_wild_bootstrap='not computed; p_wcb is missing for new and combined columns',
-                                original_model_wild_bootstrap='retained from the verified original analysis'))
+                 inference=dict(cluster='task',clusters=tasks,fixed_effects='model-by-task in each combined column',
+                                wild_bootstrap='p_wcb is missing in regression_contrasts.csv; code/paper/pnas_extra.py '
+                                               'computes the wild cluster bootstrap of every column (extra/table1_inference.csv)',
+                                legacy_comparison='Sonnet and Luna contrasts and variables equal the two-model analysis '
+                                                  'on the 40 collected tasks before the alternative check'))
     files=[out/'numbers.tex',out/'tables/regression_contrasts.csv',out/'tables/robustness.csv',out/'tables/appendix_robustness.tex',
            *[out/f'data/{name}' for name in ('runs.csv','selected_records.csv','run_pricing.csv','term_checks.csv','se_checks.csv','catalog.json','numbers.json','robustness.json','cost_denominators.csv','alternative_checks.csv')]]
     files.append(out/'data/cross_model.csv')
     receipt['output_hashes']={str(p.relative_to(out)):sha(p) for p in files}
     write_json(out/'pnas_analysis_receipt.json',receipt)
-    write_json(out/'data/snapshot.json',dict(planned=43200,analyzed=len(runs),source_tasks=40,models=six.ORDER,
+    write_json(out/'data/snapshot.json',dict(planned=six.RUNS_PER_MODEL*len(six.ORDER),analyzed=len(runs),source_tasks=tasks,
+                                           collected_tasks=six.COLLECTED_TASKS,excluded_tasks=list(six.EXCLUDED_TASKS),
+                                           models=six.ORDER,
                                            provider_calls=0,output_rule='channel_se',primary_successes=int(runs.primary.sum()),
                                            rescoring_changes=0,alternative_check_changes=alternative_summary['successes_changed'],
                                            complete_design=True))

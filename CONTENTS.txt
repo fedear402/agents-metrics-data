@@ -4,7 +4,7 @@ analysis/  CSV files of the analysis. columns.csv describes every column of runs
                                        and SHA-256 hashes of the run record and of the scored output
              run_pricing.csv           tokens and list-price cost of each run
              term_checks.csv           each scored estimate with its reference, tolerance, and verdict
-             se_checks.csv             each scored standard error (nine tasks) with its accepted value and verdict
+             se_checks.csv             each scored standard error (eight tasks) with its accepted value and verdict
              alternative_checks.csv    each value that is closer to a wrong-method alternative than to every
                                        accepted value
              access_command_scan.csv   post-collection command scan of constrained-agent runs by model and pooled
@@ -26,11 +26,13 @@ runs/      Run records: prompts, model responses, scripts, logs, and outputs. On
 prompts/   The first prompt of each run: one text file per distinct prompt, named by its SHA-256 hash.
            prompts/runs.csv gives the prompt of each run (record_path, prompt_sha256).
 source/    The code of the study: task definitions and the simulation of the datasets (source/code/benchmark/; the
-           inputs of the 20 original tasks come from source/code/benchmark/dgp/), the harness that ran the models, the
-           scoring, the analysis and the paper builds (source/code/paper/), and the reference programs of the 40
+           inputs of the 19 original tasks come from source/code/benchmark/dgp/), the harness that ran the models, the
+           scoring, the analysis and the paper builds (source/code/paper/), and the reference programs of the 39
            tasks (source/reference_implementations/manual/<task>/: manual_python.py, manual_r.R, manual_stata.do,
            and, for the 20 added tasks, generate_data.py). source/pyproject.toml and source/uv.lock pin the Python
            environment.
+           source/ also holds the definition and the reference programs of iv2sls_robust, a task that
+           the analysis leaves out (README.md).
 code/      Run each script from the repository root.
              reproduce.py       recomputes every model, pooled, and stored group contrast and checks estimates and
                                 CR1 standard errors against analysis/regression_contrasts.csv

@@ -2,7 +2,9 @@
 
 Sebastian Galiani (Tulane University and NBER), Federico A. López (Universidad de San Andrés), and Raul A. Sosa (Universidad de San Andrés).
 
-This repository holds the run records, task inputs, reference outputs, analysis data, and code of the study. The study has 43,200 runs of six large language models on 40 econometric tasks in Stata, R, and Python.
+This repository holds the run records, task inputs, reference outputs, analysis data, and code of the study. The study has 42,120 runs of six large language models on 39 econometric tasks in Stata, R, and Python.
+
+The study also collected the task two-stage least squares with robust standard errors (`iv2sls_robust`). Versions 1.0 to 1.3 of this repository hold its runs and its reference output (version 1.3: https://doi.org/10.5281/zenodo.25370673). Since version 1.4 the analysis leaves the task out, because the Stata reference program of the task (`source/reference_implementations/manual/iv2sls_robust/manual_stata.do`) reports the standard error that the scoring counts as a wrong method. `source/` keeps the definition and the reference programs of the task, `code/scoring_spec.json` keeps its scoring rule, and `EXCLUDED_TASKS` in `source/code/paper/six_models.py` names it. Its input dataset is `tasks/cluster_ols/pilot_v2.csv`, which tasks of the analysis also use.
 
 ## Citation
 
@@ -17,7 +19,7 @@ analysis/  CSV files of the analysis. columns.csv describes every column of runs
                                        and SHA-256 hashes of the run record and of the scored output
              run_pricing.csv           tokens and list-price cost of each run
              term_checks.csv           each scored estimate with its reference, tolerance, and verdict
-             se_checks.csv             each scored standard error (nine tasks) with its accepted value and verdict
+             se_checks.csv             each scored standard error (eight tasks) with its accepted value and verdict
              alternative_checks.csv    each value that is closer to a wrong-method alternative than to every
                                        accepted value
              access_command_scan.csv   post-collection command scan of constrained-agent runs by model and pooled
@@ -39,11 +41,13 @@ runs/      Run records: prompts, model responses, scripts, logs, and outputs. On
 prompts/   The first prompt of each run: one text file per distinct prompt, named by its SHA-256 hash.
            prompts/runs.csv gives the prompt of each run (record_path, prompt_sha256).
 source/    The code of the study: task definitions and the simulation of the datasets (source/code/benchmark/; the
-           inputs of the 20 original tasks come from source/code/benchmark/dgp/), the harness that ran the models, the
-           scoring, the analysis and the paper builds (source/code/paper/), and the reference programs of the 40
+           inputs of the 19 original tasks come from source/code/benchmark/dgp/), the harness that ran the models, the
+           scoring, the analysis and the paper builds (source/code/paper/), and the reference programs of the 39
            tasks (source/reference_implementations/manual/<task>/: manual_python.py, manual_r.R, manual_stata.do,
            and, for the 20 added tasks, generate_data.py). source/pyproject.toml and source/uv.lock pin the Python
            environment.
+           source/ also holds the definition and the reference programs of iv2sls_robust, a task that
+           the analysis leaves out (README.md).
 code/      Run each script from the repository root.
              reproduce.py       recomputes every model, pooled, and stored group contrast and checks estimates and
                                 CR1 standard errors against analysis/regression_contrasts.csv
@@ -70,7 +74,7 @@ code/      Run each script from the repository root.
 Run every command from the repository root.
 
 1. Run `python code/reproduce.py` to recompute Table 1 and the main rates.
-2. Run `tar -xJf runs/sonnet_stata_agent.tar.xz` to extract the run records of one cell, or `for f in runs/*.tar.xz; do tar -xJf "$f"; done` to extract all cells. The run folders appear under `data/runs/` at the paths of `analysis/runs.csv` (column `record_path`). The 54 archives (408 MB) hold 1,287,815 files and 21.2 GB after extraction. Keep the file modification times. tar keeps them by default, and the Stata output-channel rule compares them with the final execution window.
+2. Run `tar -xJf runs/sonnet_stata_agent.tar.xz` to extract the run records of one cell, or `for f in runs/*.tar.xz; do tar -xJf "$f"; done` to extract all cells. The run folders appear under `data/runs/` at the paths of `analysis/runs.csv` (column `record_path`). The 54 archives (386 MB) hold 1,258,717 files and 20.1 GB after extraction. Keep the file modification times. tar keeps them by default, and the Stata output-channel rule compares them with the final execution window.
 3. Run `python code/score.py` to score the extracted runs again. The script checks the SHA-256 of each record and output file and compares the outcome and the failure category of each run with `analysis/runs.csv`. Its docstring states the scoring rule. The scoring modules of the study in `source/code/paper/` (`dataset.py`, `se_scoring.py`, `scoring_alternatives.py`) read files of the full project folder and do not run from this repository. `code/score.py` applies the same rule to the files of this repository.
 4. Run `python code/run_references.py` to run the reference programs. Add `--generators` to regenerate the task inputs and compare them byte for byte with `tasks/`.
 5. Run `python code/scan_commands.py` after extracting agent run archives to scan the recorded constrained-agent commands and verify `analysis/access_command_scan.csv`.
@@ -78,6 +82,6 @@ Run every command from the repository root.
 ## Notes on the run records
 
 - The model of a run is the `model` column of `analysis/runs.csv`, or `calls[0].model` in its run record. The model token in run folder names and in the `job.model` field of a record can be a template label. For example, `sonnet` appears in Claude Haiku 5.5 and Claude Opus 5.5 runs, and `luna` in GPT-6 Luna and GPT-6 Sol runs.
-- 1,440 GPT-5.6 Luna records of the first collection store the SHA-256 of the first prompt (`prompt_sha256`) and no prompt text. `prompts/<sha256>.txt` holds that text, taken from another run with the same hash.
-- The field `access_review_status` is `pending_post_collection` in 40,048 runs. The collector wrote this value when each run ended, and the stored run records were not edited afterwards. A post-collection scan of all 14,400 constrained-agent runs (14,396 with stream logs, 79,403 commands) found 0 commands naming a reference output or task catalog (`reference.json`, `catalog.json`, `data/tasks`, or `reference_implementations`) and 0 `curl` or `wget` calls. `analysis/access_command_scan.csv` reports the counts by model and category, and `code/scan_commands.py` reproduces them from the extracted run archives. The primary outcome does not use `access_review_status`.
+- 1,360 GPT-5.6 Luna records of the first collection store the SHA-256 of the first prompt (`prompt_sha256`) and no prompt text. `prompts/<sha256>.txt` holds that text, taken from another run with the same hash.
+- The field `access_review_status` is `pending_post_collection` in 39,133 runs. The collector wrote this value when each run ended, and the stored run records were not edited afterwards. A post-collection scan of all 14,040 constrained-agent runs (14,036 with stream logs, 77,663 commands) found 0 commands naming a reference output or task catalog (`reference.json`, `catalog.json`, `data/tasks`, or `reference_implementations`) and 0 `curl` or `wget` calls. `analysis/access_command_scan.csv` reports the counts by model and category, and `code/scan_commands.py` reproduces them from the extracted run archives. The primary outcome does not use `access_review_status`.
 - The Python prompts of the constrained-agent condition name the interpreter by an absolute path in the authors' project folder on the collection machine. The run records also hold absolute paths of that machine (for example `attempt_directory`). To run this condition again, change the interpreter path in the prompt.

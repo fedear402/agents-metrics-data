@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -573,10 +574,39 @@ def test_project_access_command_scan_is_privacy_clean_and_documented():
         pytest.skip('six-model command scan table not present')
     export.check_privacy(scan_csv, home=True)
     summary = pd.read_csv(scan_csv).set_index('model')
-    assert summary.loc['pooled', 'agent_runs'] == 14400
-    assert summary.loc['pooled', 'runs_with_stream'] == 14396
-    assert summary.loc['pooled', 'commands_scanned'] == 79403
+    runs = pd.read_csv(scan_csv.with_name('runs.csv'), usecols=['agency'])
+    assert summary.loc['pooled', 'agent_runs'] == runs.agency.eq('agent').sum() == 14040
+    assert summary.loc['pooled', 'runs_with_stream'] == 14036
+    assert summary.loc['pooled', 'commands_scanned'] == 77663
     assert summary.loc['pooled', 'ref_runs'] == 0
     assert summary.loc['pooled', 'ref_commands'] == 0
     assert summary.loc['pooled', 'net_runs'] == 0
     assert summary.loc['pooled', 'net_commands'] == 0
+
+
+def test_release_texts_take_their_counts_from_the_analysis(tmp_path):
+    """The six-model release: 39 tasks and 42,120 runs in every generated text, and the note on the left-out task."""
+    analysis = export.ROOT / 'data/analysis/six_models'
+    if not (analysis / 'data/runs.csv').is_file():
+        pytest.skip('six-model analysis not present')
+    runs = pd.read_csv(analysis / 'data/runs.csv', low_memory=False)
+    catalog = json.loads((analysis / 'data/catalog.json').read_text())
+    facts = export.release_facts(analysis, runs, catalog)
+    assert (facts['runs'], facts['tasks'], facts['original_tasks'], facts['added_tasks']) == (42120, 39, 19, 20)
+    assert (facts['models'], facts['se_tasks']) == ('six', 'eight')
+    texts = [export.fill(text, facts) for text in (export.CONTENTS, export.ZENODO['description'],
+                                                   export.COLUMNS.read_text(), export.README.split('## Citation')[0])]
+    assert '42,120 runs of six large language models on 39 econometric tasks' in texts[1]
+    assert 'iv2sls_robust' in texts[0] and 'Since version 1.4 the analysis leaves the task out' in texts[3]
+    assert not any(re.search(r'\b40 (econometric )?tasks|20 original tasks|43,200|1440|79,403|nine tasks', text)
+                   for text in texts)
+    with pytest.raises(ValueError, match='no count'):
+        export.fill('{unknown_count} runs', facts)
+    # A per-task file keeps the rows of the analysis tasks and must cover each of them.
+    table = tmp_path / 'table.csv'
+    table.write_text('task,value\nkept,"a, b"\ngone,2\n')
+    assert export.task_rows(table, {'kept'}) == 'task,value\nkept,"a, b"\n'
+    table.write_bytes(b'task,value\r\nkept,1\r\ngone,2\r\n')
+    assert export.task_rows(table, {'kept'}) == 'task,value\r\nkept,1\r\n'
+    with pytest.raises(ValueError, match='one row for each task'):
+        export.task_rows(table, {'kept', 'other'})

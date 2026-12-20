@@ -56,7 +56,7 @@ process.stdout.write(JSON.stringify({
   generated: rendered({
     tasks: [
       { id: "probit", title: "Probit regression", group: "Binary regression" },
-      { id: "iv2sls_robust", title: "Two-stage least squares", group: "Instrumental variables" },
+      { id: "applied_shift_share", title: "Shift-share IV", group: "Instrumental variables" },
       { id: "cox_hazard", title: "Cox regression", group: "Other" },
     ],
   }),
@@ -79,9 +79,9 @@ process.stdout.write(JSON.stringify({
             "title": "Probit regression",
         },
         {
-            "id": "iv2sls_robust",
+            "id": "applied_shift_share",
             "group": "Instrumental variables",
-            "title": "Two-stage least squares",
+            "title": "Shift-share IV",
         },
         {"id": "cox_hazard", "group": "Other", "title": "Cox regression"},
     ]

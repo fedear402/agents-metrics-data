@@ -62,8 +62,10 @@ def test_listed_alternatives_differ_from_accepted_values_and_references_reproduc
         assert all(c['relative_difference'] <= sa.REFERENCE_MATCH for c in info['reference_checks']), task
         assert all(a['relative_gap'] > sa.SAME_VALUE for a in info['alternatives']), task
     listed = {(t, a['term'], a['method']): a['value'] for t, i in table['tasks'].items() for a in i['alternatives']}
+    # The table lists the tasks of the analysis sample (decision record 2026-12-19_iv2sls-task-removed.md).
+    assert 'iv2sls_robust' not in table['tasks']
     # The measured wrong-method values of the 2026-10-28 review.
-    assert listed[('iv2sls_robust', 'x1_iv', 'HC0')] == pytest.approx(0.043180421974, rel=1e-8)
+    assert listed[('ols_robust', 'x1', 'HC0')] == pytest.approx(0.022789468955, rel=1e-8)
     assert listed[('vif', 'vif_x1', 'uncentered')] == pytest.approx(3.990921, rel=1e-6)
     assert listed[('var_irf', 'irf_y1_to_y2_h4', 'misread_coefficients_sigma_T')] == pytest.approx(0.084852, rel=1e-5)
     # Accepted conventions are never listed.
@@ -108,3 +110,19 @@ def test_apply_check_turns_only_successes_into_silent_failures():
     assert 'standard error closer to the HC3 value' in new_runs.scoring_notes[0]
     assert new_runs.scoring_notes[1].startswith('x1: estimate outside tolerance | ')
     assert flagged.run_changed.tolist() == [True, False]
+
+
+def test_input_path_recorded_under_another_root_spelling_resolves_under_this_root():
+    # The catalog holds absolute paths recorded under ~/LOCAL. On a case-insensitive disk that path is a file,
+    # and build() stopped because it is not under ROOT.
+    recorded = Path(str(sa.ROOT).upper()) / 'data/tasks/inputs/pilot.csv'
+    found = sa.data_path(dict(data_path=str(recorded)))
+    assert found == sa.ROOT / 'data/tasks/inputs/pilot.csv' and found.is_file()
+
+
+def test_alternatives_cover_only_tasks_of_the_analysis_catalog():
+    # Decision record 2026-12-19_iv2sls-task-removed.md: the excluded task has no catalog entry and no check.
+    catalog = json.loads(sa.CATALOG.read_text())
+    table = sa.load()
+    assert set(table['tasks']) <= set(catalog)
+    assert set(table['tasks']) | set(table['not_listed']) == set(catalog)

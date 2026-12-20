@@ -1,4 +1,4 @@
-"""Run the reference programs of the 40 tasks and compare their output with tasks/<task>/reference.json.
+"""Run the reference programs of the tasks in tasks/ and compare their output with tasks/<task>/reference.json.
 
 Run from the repository root:
 
@@ -25,9 +25,9 @@ p-value can show a large relative difference with an absolute difference below 1
 when a program fails or stops with an error.
 
 --generators also regenerates the task inputs in a temporary folder and compares them byte for byte with the
-files in tasks/. The 20 added tasks have source/reference_implementations/manual/<task>/generate_data.py. The
-inputs of the 20 original tasks come from the five source/code/benchmark/dgp/generate_data*.py scripts, which
-write into a data/ folder next to a copy of the script.
+files in tasks/. The added tasks have source/reference_implementations/manual/<task>/generate_data.py. The
+inputs of the original tasks come from the source/code/benchmark/dgp/generate_data*.py scripts, which write
+into a data/ folder next to a copy of the script.
 """
 from __future__ import annotations
 
@@ -262,7 +262,7 @@ def check_generators(root, programs, tasks):
                 rows.append((label, '', 'error: ' + (proc.stderr.strip().splitlines() or ['exit'])[-1]))
                 continue
             for path in sorted(out.glob('*.csv')):
-                # A dgp script also writes inputs of tasks outside the 40-task sample; those have no target.
+                # A dgp script also writes inputs of tasks that have no folder in tasks/; those have no target.
                 targets = [root / 'tasks' / task / path.name] if task else by_name.get(path.name, [])
                 for target in (x for x in targets if x.is_file()):
                     status = 'identical' if path.read_bytes() == target.read_bytes() else 'differs'

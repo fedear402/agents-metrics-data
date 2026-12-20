@@ -111,8 +111,12 @@ def self_repair_counts(analysis: Path) -> tuple[dict, dict]:
     return macros, counts
 
 
-def hand_audit_macros() -> tuple[dict, dict]:
+def hand_audit_macros(tasks=None) -> tuple[dict, dict]:
+    """Hand-audit counts and cause shares. tasks keeps only the verdicts of those tasks (the six-model
+    analysis passes its sample, which leaves out six_models.EXCLUDED_TASKS)."""
     verdicts = pd.read_csv(HAND_AUDIT)
+    if tasks is not None:
+        verdicts = verdicts[verdicts.task.isin(set(tasks))]
     silent = verdicts[verdicts.group.eq('fail') & verdicts.failure_category.eq('Silent failure')]
     total = len(silent)
     shares = {cause: 100 * silent.fail_cause.eq(cause).sum() / total for cause, _ in CAUSES}

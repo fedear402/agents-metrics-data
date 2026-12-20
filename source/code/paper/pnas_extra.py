@@ -15,8 +15,8 @@ Analyses (peer review 2026-10-28 and PNAS fit 6.1 identifiers in brackets):
 
 1. ``table1_inference``  Wild cluster bootstrap, Holm, and Benjamini-Hochberg p-values and
    informative-task counts for every cell of Table 1 [M7]. In the balanced design the
-   null-imposed wild cluster bootstrap of a contrast is a sign-flip test on the 40 task-level
-   contrast values. ``wcb_check.csv`` compares it with the stored Stata boottest values.
+   null-imposed wild cluster bootstrap of a contrast is a sign-flip test on the task-level
+   contrast values (one per task of the sample). ``wcb_check.csv`` compares it with the stored Stata boottest values.
 2. ``se_only_silent``    Silent failures split into estimate failures and SE-only failures [M6].
 3. ``majority_vote``     The most frequent answer of k chatbot runs [A1].
 4. ``shared_wrong``      Wrong values shared across models and repetitions [A2].
@@ -134,7 +134,7 @@ def load(data: Path = DATA) -> dict:
 
 
 def task_cells(runs: pd.DataFrame, models: list[str]) -> tuple[list[str], dict[str, np.ndarray]]:
-    """Success rates (percent) per task and design cell, one 40 x 18 matrix per model.
+    """Success rates (percent) per task and design cell, one tasks x 18 matrix per model.
 
     The cell order is that of pnas_analysis.model_cells, so the contrast weights apply unchanged.
     """
@@ -262,7 +262,7 @@ def benjamini_hochberg(pvalues: np.ndarray) -> np.ndarray:
 
 
 def contrast_values(runs: pd.DataFrame, members: list[str], contrasts: list[str]) -> np.ndarray:
-    """Task-level contrast values (40 x C) of the mean of the member models' cells."""
+    """Task-level contrast values (tasks x C) of the mean of the member models' cells."""
     _, cells = task_cells(runs, members)
     pooled = np.mean([cells[m] for m in members], axis=0)
     weights = statistics.weights()

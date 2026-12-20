@@ -5,8 +5,10 @@ Models (name with effort), in pairs of one Claude and one GPT model:
 - low cost: Claude Haiku 5.5 low (`haiku`), GPT-6 Luna low (`luna6`);
 - high cost: Claude Opus 5.5 low (`opus`), GPT-6 Sol low (`sol`).
 New models come from data/collections/2026-10-17_full-design/<key>_paper_rows.csv and <key>_paper_pricing.csv
-(code/benchmark/workflows/full_design_2026_10_17/paper_rows.py). A model enters only when all 7,200 runs are
-complete; the build lists the models it used. The manuscript and the paper analysis are not changed.
+(code/benchmark/workflows/full_design_2026_10_17/paper_rows.py). A model enters only when all 7,200 collected
+runs (40 tasks) are complete; the build lists the models it used. The manuscript and the paper analysis are not
+changed. load() then drops the runs of EXCLUDED_TASKS (decision record 2026-12-19_iv2sls-task-removed.md), so
+the analysis sample has 39 tasks and 7,020 runs per model. The stored run records keep the excluded task.
 Task success and the failure type come from data/analysis/six_models/data/runs.csv, the outcome of
 code/paper/pnas_analysis.py after the wrong-method check (checked_outcome), so run that script first. It reads
 data/appendix_pass_at_k.csv from this build, so rerun it after this build.
@@ -22,9 +24,9 @@ model and for three pooled columns (model-by-task fixed effects): original pair,
 bootstrap p-values are not computed.
 
 With --groups, the build pools the models into two cost groups and writes data/analysis/six_models/cheap_vs_expensive:
-- cheap: GPT-5.6 Luna low, Claude Haiku 5.5 low, GPT-6 Luna low (US$16 to US$32 for 7,200 runs);
-- expensive: Claude Sonnet 4.6 medium, Claude Opus 5.5 low, GPT-6 Sol low (US$251 to US$588).
-Each group pools 21,600 runs with equal weight per model. Table 1 uses model-by-task fixed effects in each group.
+- cheap: GPT-5.6 Luna low, Claude Haiku 5.5 low, GPT-6 Luna low;
+- expensive: Claude Sonnet 4.6 medium, Claude Opus 5.5 low, GPT-6 Sol low.
+Each group pools its three models with equal weight per model. Table 1 uses model-by-task fixed effects in each group.
 The pass@k figure is left out, because pass@k describes repeated runs of one model.
 The group cost figure is also copied to data/analysis/six_models/figures/cost_of_correctness_groups.pdf,
 which the PNAS manuscript uses as its cost figure.
@@ -86,9 +88,20 @@ GROUP_COLOR = {'Original pair': style.MID, 'Low cost': style.WALNUT, 'High cost'
 DASHES = ['-', (0, (3, 2)), (0, (1, 1.5)), (0, (5, 1.5, 1, 1.5)), (0, (6, 2)), (0, (5, 1.5, 1, 1.5, 1, 1.5))]
 LINES = {m: dict(color=GROUP_COLOR[g], ls=DASHES[k]) for k, (g, m) in enumerate((g, m) for g, pair in GRID for m in pair)}
 LINES.update(cheap=dict(color=style.WALNUT, ls=(0, (3, 2))), expensive=dict(color=style.STRONG, ls='-'))
-RUNS_PER_MODEL = 7200
 AGENCIES = ['chatbot', 'self_repair', 'agent']
 PLATFORMS = ['python', 'r', 'stata']
+PROMPTS = ['zero_shot', 'few_shot']
+# Tasks excluded from the six-model analysis sample. This tuple is the only place that names them. Decision
+# record: quality_reports/decision_records/2026-12-19_iv2sls-task-removed.md (Federico, 2026-12-19). The stored
+# run records, the two-model analysis (data/analysis/main), and the public data release keep these tasks.
+EXCLUDED_TASKS = ('iv2sls_robust',)
+# Every model was collected on COLLECTED_TASKS tasks. The analysis sample has TASKS tasks.
+COLLECTED_TASKS = 40
+TASKS = COLLECTED_TASKS - len(EXCLUDED_TASKS)
+REPETITIONS = 10
+CELLS_PER_TASK = len(PLATFORMS) * len(PROMPTS) * len(AGENCIES)
+COLLECTED_RUNS_PER_MODEL = COLLECTED_TASKS * CELLS_PER_TASK * REPETITIONS
+RUNS_PER_MODEL = TASKS * CELLS_PER_TASK * REPETITIONS
 # Text sizes stay between 6 and 12 pt at the drawn width (PNAS digital art rules), and every text ends at least
 # TEXT_MARGIN_PT inside the left and right figure edges (peer review 2026-10-28, I76 and I77).
 TEXT_MARGIN_PT = 4.0
@@ -103,7 +116,18 @@ def label(model):
     return re.sub(r' (medium|low)$', r' (\1)', NAMES[model])
 
 
-def load():
+def drop_excluded(frame, excluded=EXCLUDED_TASKS, column='task'):
+    """The rows of the analysis sample: every row whose task is not in EXCLUDED_TASKS."""
+    return frame[~frame[column].isin(excluded)].reset_index(drop=True)
+
+
+def load(excluded=EXCLUDED_TASKS):
+    """The runs of the analysis sample, the included models, and the skipped models.
+
+    Every model must hold the complete collected design (COLLECTED_TASKS tasks, ten runs per cell). The runs of
+    the excluded tasks are dropped after that check. excluded=() returns the collected runs of all 40 tasks,
+    which pnas_analysis.py uses only to compare its contrast formula with the two-model analysis.
+    """
     paper = pd.read_csv(PAPER / 'runs.csv', low_memory=False).merge(
         pd.read_csv(PAPER / 'run_pricing.csv', usecols=['record_path', 'cost_usd']), on='record_path',
         validate='one_to_one')
@@ -114,8 +138,8 @@ def load():
             skipped[label] = 'no paper rows yet'
             continue
         frame = pd.read_csv(rows, low_memory=False)
-        if len(frame) != RUNS_PER_MODEL:
-            skipped[label] = f'{len(frame)} of {RUNS_PER_MODEL} runs'
+        if len(frame) != COLLECTED_RUNS_PER_MODEL:
+            skipped[label] = f'{len(frame)} of {COLLECTED_RUNS_PER_MODEL} runs'
             continue
         frame = frame.drop(columns=['model_id']).merge(
             pd.read_csv(prices, usecols=['record_path', 'cost_usd']), on='record_path', validate='one_to_one')
@@ -126,8 +150,15 @@ def load():
         data[name] = data[name].astype(bool)
     data['task_label'] = data.task.map(assets.SHORT_LABELS).fillna(data.task_label)
     cells = data.groupby(['model', 'task', 'platform', 'prompt', 'agency']).size()
-    if not cells.eq(10).all() or data.groupby('model').task.nunique().ne(40).any():
-        raise ValueError('Every included model needs 40 tasks and 10 runs in each of its 720 cells')
+    if not cells.eq(REPETITIONS).all() or data.groupby('model').task.nunique().ne(COLLECTED_TASKS).any():
+        raise ValueError(f'Every included model needs {COLLECTED_TASKS} collected tasks and {REPETITIONS} runs in '
+                         f'each of its {COLLECTED_TASKS * CELLS_PER_TASK} cells')
+    missing = sorted(set(excluded) - set(data.task))
+    if missing:
+        raise ValueError(f'Excluded tasks that the collected runs do not hold: {missing}')
+    data = drop_excluded(data, excluded)
+    if data.groupby('model').size().ne((COLLECTED_TASKS - len(excluded)) * CELLS_PER_TASK * REPETITIONS).any():
+        raise ValueError('The analysis sample is not balanced after the exclusion')
     # A run without provider token counts has no cost (one GPT-6 Luna run stopped at its output-token limit and
     # Codex reported no usage). Cost means and totals use the priced runs; the receipt lists the unpriced runs.
     unpriced = data[data.cost_usd.isna()].groupby('model').size().to_dict()
@@ -512,7 +543,7 @@ def resource_by_model(data, out, save, order, resource, intervals=False):
                    'Task success and mean input plus output tokens per run, one panel per model.')
         if intervals:
             caption += (' Line styles mark the language. Whiskers are 95 percent intervals for task success from a '
-                        f'cluster bootstrap over the 40 tasks ({style.BOOTSTRAP_DRAWS:,} draws, seed '
+                        f'cluster bootstrap over the {data.task.nunique()} tasks ({style.BOOTSTRAP_DRAWS:,} draws, seed '
                         f'{style.BOOTSTRAP_SEED}).')
         save(fig, out, stem, points, caption, None)
 
@@ -559,7 +590,7 @@ def frontier(data, out, save, order, log=False):
              'Task success and mean list-price cost per run by model and agency condition, pooled over prompts and '
              f'languages, on a {"logarithmic" if log else "linear"} cost axis. Each model has its own line pattern, and the color marks the pair (gray: '
              'original pair, brown: low cost, dark: high cost). Whiskers are 95 percent intervals from a cluster '
-             'bootstrap over the 40 tasks.', None)
+             f'bootstrap over the {data.task.nunique()} tasks.', None)
 
 
 def table1(data, order, out):
@@ -613,8 +644,8 @@ def table1(data, order, out):
     lines.append('| Runs | ' + ' | '.join(f'{long[long.column.eq(k)].runs.iloc[0]:,}' for k, _, _ in columns) + ' |')
     text = '\n'.join(lines) + ('\n\nEffects are differences in task-success rates in percentage points, from the '
                                "paper's regression with task fixed effects (model-by-task fixed effects in pooled "
-                               'columns). Standard errors clustered by task (40 clusters) in parentheses. '
-                               'Wild cluster bootstrap p-values are not computed.\n')
+                               f'columns). Standard errors clustered by task ({data.task.nunique()} clusters) in '
+                               'parentheses. Wild cluster bootstrap p-values are not computed.\n')
     (out / 'tables/table1.md').write_text(text)
     tex = [r'\begin{tabular}{l' + 'r' * len(names) + '}', r'\toprule',
            ' & ' + ' & '.join(n.replace(' ', r'\\ ', 1) if False else n for n in names) + r' \\', r'\midrule']

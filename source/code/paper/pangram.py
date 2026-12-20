@@ -242,7 +242,7 @@ def run(out, model="pangram-4"):
         elif (result_dir / (item["id"] + ".task.json")).exists() and not config_path.exists():
             raise ValueError("Saved task model is unknown. Use a new output directory.")
     save(config_path, {"model": model, "expected_version": "4.0"})
-    credential = subprocess.run(["security", "find-generic-password", "-s", "pangram-api-token", "-a", "federicolopez", "-w"], capture_output=True)
+    credential = subprocess.run(["security", "find-generic-password", "-s", "pangram-agents-metrics", "-a", "federicolopez", "-w"], capture_output=True)
     if credential.returncode:
         raise RuntimeError("Keychain credential unavailable")
     token = credential.stdout.decode().strip()

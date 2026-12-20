@@ -5,10 +5,15 @@
     uv run python code/paper/data_repository.py --analysis data/analysis/six_models --check-only
 
 The default analysis remains data/analysis/main. No remote content is changed.
+The export holds the sample of the selected analysis: the tasks of its catalog.json and the runs of its runs.csv.
+The six-model analysis has 39 tasks and 42,120 runs since 2026-12-19 (decision record
+2026-12-19_iv2sls-task-removed.md), and its export is version 1.4 of the public release. Every count in README.md,
+CONTENTS.txt, .zenodo.json, and analysis/columns.csv comes from the analysis data (release_facts).
 OUT_DIR gets six folders, README.md, CONTENTS.txt, and .zenodo.json:
     analysis/  every CSV file of the selected analysis data/ and tables/ folders, the plotted values of the cost-group
-               figure (cost_of_correctness_groups.csv), reference_validation.csv, and the column dictionary columns.csv
-               (from code/paper/data_repository_columns.csv; the build stops when it misses or adds a column)
+               figure (cost_of_correctness_groups.csv), reference_validation.csv (the rows of the tasks of the
+               analysis), and the column dictionary columns.csv (from code/paper/data_repository_columns.csv, with
+               its {name} count fields filled from the data; the build stops when it misses or adds a column)
     tasks/     one folder per task: its input dataset and reference.json (from catalog.json)
     runs/      one tar.xz archive per model, language, and agency condition, holding the selected run folders
                at the paths of runs.csv (column record_path). --reuse-runs DIR copies the archives of an earlier
@@ -18,17 +23,22 @@ OUT_DIR gets six folders, README.md, CONTENTS.txt, and .zenodo.json:
                code/paper/data_repository_reproduce.py, data_repository_score.py, data_repository_references.py, and
                data_repository_scan.py), scoring_spec.json (data/analysis/rescore_v2/scoring_spec.json),
                scoring_alternatives.json (from the analysis data/ folder, when present), and requirements.txt
-    source/    the benchmark code: task definitions and data simulation, harness, scoring, analysis, and the
-               reference implementations of the 40 tasks. Tracked files and untracked files that Git does not ignore
-               are exported (--source-only OUT_DIR writes or replaces this folder alone).
+    source/    the benchmark code as it is in the repository: task definitions and data simulation, harness, scoring,
+               analysis, and the reference implementations of every collected task. Tracked files and untracked files
+               that Git does not ignore are exported (--source-only OUT_DIR writes or replaces this folder alone).
+               source/ can hold a task that the analysis leaves out. LEFT_OUT gives the README text of each such
+               task, and the build stops when source/ holds a task outside the analysis that LEFT_OUT does not name.
 Nothing else is written. Checks cover paths, record and output hashes, prompts, archive membership, possible
 credentials, Stata license serial numbers, and home-directory paths in the generated files and the reference programs.
+The build also stops when access_command_scan.csv counts other constrained-agent runs than runs.csv, when se_checks.csv
+covers other tasks than the scored standard errors of the catalog, or when reference_validation.csv misses a task.
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -58,7 +68,7 @@ CONTENTS = """analysis/  CSV files of the analysis. columns.csv describes every 
                                        and SHA-256 hashes of the run record and of the scored output
              run_pricing.csv           tokens and list-price cost of each run
              term_checks.csv           each scored estimate with its reference, tolerance, and verdict
-             se_checks.csv             each scored standard error (nine tasks) with its accepted value and verdict
+             se_checks.csv             each scored standard error ({se_tasks} tasks) with its accepted value and verdict
              alternative_checks.csv    each value that is closer to a wrong-method alternative than to every
                                        accepted value
              access_command_scan.csv   post-collection command scan of constrained-agent runs by model and pooled
@@ -80,11 +90,11 @@ runs/      Run records: prompts, model responses, scripts, logs, and outputs. On
 prompts/   The first prompt of each run: one text file per distinct prompt, named by its SHA-256 hash.
            prompts/runs.csv gives the prompt of each run (record_path, prompt_sha256).
 source/    The code of the study: task definitions and the simulation of the datasets (source/code/benchmark/; the
-           inputs of the 20 original tasks come from source/code/benchmark/dgp/), the harness that ran the models, the
-           scoring, the analysis and the paper builds (source/code/paper/), and the reference programs of the 40
+           inputs of the {original_tasks} original tasks come from source/code/benchmark/dgp/), the harness that ran the models, the
+           scoring, the analysis and the paper builds (source/code/paper/), and the reference programs of the {tasks}
            tasks (source/reference_implementations/manual/<task>/: manual_python.py, manual_r.R, manual_stata.do,
-           and, for the 20 added tasks, generate_data.py). source/pyproject.toml and source/uv.lock pin the Python
-           environment.
+           and, for the {added_tasks} added tasks, generate_data.py). source/pyproject.toml and source/uv.lock pin the Python
+           environment.{left_out_contents}
 code/      Run each script from the repository root.
              reproduce.py       recomputes every model, pooled, and stored group contrast and checks estimates and
                                 CR1 standard errors against analysis/regression_contrasts.csv
@@ -104,8 +114,8 @@ README = """# Data and code for: AI Agents and Prompt Engineering in Econometric
 
 Sebastian Galiani (Tulane University and NBER), Federico A. López (Universidad de San Andrés), and Raul A. Sosa (Universidad de San Andrés).
 
-This repository holds the run records, task inputs, reference outputs, analysis data, and code of the study. The study has {runs:,} runs of six large language models on 40 econometric tasks in Stata, R, and Python.
-
+This repository holds the run records, task inputs, reference outputs, analysis data, and code of the study. The study has {runs:,} runs of {models} large language models on {tasks} econometric tasks in Stata, R, and Python.
+{left_out_readme}
 ## Citation
 
 Galiani, S., López, F. A., and Sosa, R. A. (2026). Data and code for: AI Agents and Prompt Engineering in Econometric Coding. Zenodo. https://doi.org/{doi}
@@ -143,7 +153,8 @@ ZENODO = {
     'upload_type': 'dataset',
     'description': ('Run records, task inputs, reference outputs, analysis data, and the code of the study (data '
                     'simulation, reference implementations, the harness that ran the models, scoring, and analysis) '
-                    'for 43,200 runs of six large language models on 40 econometric tasks in Stata, R, and Python. '
+                    'for {runs:,} runs of {models} large language models on {tasks} econometric tasks in Stata, R, and '
+                    'Python. '
                     'README.md describes the folders and the reproduction steps.'),
     'creators': [
         {'name': 'Galiani, Sebastian', 'affiliation': 'Tulane University; National Bureau of Economic Research'},
@@ -151,6 +162,22 @@ ZENODO = {
         {'name': 'Sosa, Raul A.', 'affiliation': 'Universidad de San Andrés'},
     ],
     'keywords': ['large language models', 'AI agents', 'econometric software', 'Stata', 'R', 'Python'],
+}
+MANUAL = 'reference_implementations/manual'
+WORDS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve')
+# Tasks that source/ defines and the analysis leaves out: the README paragraph of each one. Its facts are in the
+# decision record 2026-12-19_iv2sls-task-removed.md, which the export does not hold.
+LEFT_OUT = {
+    'iv2sls_robust': (
+        'The study also collected the task two-stage least squares with robust standard errors (`iv2sls_robust`). '
+        'Versions 1.0 to 1.3 of this repository hold its runs and its reference output (version 1.3: '
+        'https://doi.org/10.5281/zenodo.25370673). '
+        'Since version 1.4 the analysis leaves the task out, because the Stata reference program of the task '
+        '(`source/reference_implementations/manual/iv2sls_robust/manual_stata.do`) reports the standard error that '
+        'the scoring counts as a wrong method. `source/` keeps the definition and the reference programs of the '
+        'task, `code/scoring_spec.json` keeps its scoring rule, and `EXCLUDED_TASKS` in '
+        '`source/code/paper/six_models.py` names it. Its input dataset is `tasks/cluster_ols/pilot_v2.csv`, which '
+        'tasks of the analysis also use.'),
 }
 LICENSE_SERIAL = re.compile(br'(?im)^[ \t]*Serial[ \t]+number:[ \t]*\d{6,}')
 HOME_PATH = re.compile(br'/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\')
@@ -379,7 +406,7 @@ def reuse_archive(group: tuple[str, str, str], folders: list[str], out: Path, re
 
 SOURCE_PATHS = ('code/benchmark', 'code/paper', 'reference_implementations', 'pyproject.toml', 'uv.lock')
 # The queue and site deployment code describe private infrastructure and are not part of the study code.
-# dynpanel_ab and wcb_few are earlier tasks outside the 40-task sample.
+# dynpanel_ab and wcb_few are earlier tasks outside the collected design.
 SOURCE_EXCLUDED = ('code/benchmark/central/', 'code/benchmark/tests/test_site_deploy_preflight.py',
                    'reference_implementations/manual/dynpanel_ab/', 'reference_implementations/manual/wcb_few/')
 # Files written for the data repository: they must hold no home-directory path.
@@ -408,6 +435,68 @@ def export_source(out: Path) -> int:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, destination)
     return sum(1 for f in target.rglob('*') if f.is_file())
+
+
+def word(count: int) -> str:
+    return WORDS[count] if 0 <= count < len(WORDS) else f'{count:,}'
+
+
+def release_facts(analysis: Path, runs: pd.DataFrame, catalog: dict) -> dict:
+    """Every count that the generated texts state, taken from the analysis data, and the texts on left-out tasks."""
+    def filled(column):
+        return runs[column].notna() if column in runs else pd.Series(False, index=runs.index)
+
+    manual = ROOT / MANUAL
+    added = sum((manual / task / 'generate_data.py').is_file() for task in catalog)
+    programs = {p.name for p in manual.iterdir() if any(p.glob('manual_*'))
+                and not f'{MANUAL}/{p.name}/'.startswith(SOURCE_EXCLUDED)} if manual.is_dir() else set()
+    left_out = sorted(programs - set(catalog))
+    if set(left_out) - set(LEFT_OUT):
+        raise ValueError(f'source/ holds tasks outside the analysis without a README text: {left_out}')
+    spec = json.loads(SCORING_SPEC.read_text()).get('tasks', {})
+    se_tasks = {task for task in catalog if spec.get(task, {}).get('se_scored')}
+    facts = dict(runs=len(runs), tasks=len(catalog), models=word(runs.model.nunique()),
+                 original_tasks=len(catalog) - added, added_tasks=added, se_tasks=word(len(se_tasks)),
+                 parse_rule_runs=f'{int(filled("parse_rule").sum()):,}',
+                 provider_ok_empty=f'{int((~filled("provider_ok")).sum()):,}',
+                 task_censored_empty=f'{int((~filled("task_censored")).sum()):,}',
+                 left_out_readme=''.join(f'\n{LEFT_OUT[task]}\n' for task in left_out),
+                 left_out_contents=''.join(
+                     f'\n           source/ also holds the definition and the reference programs of {task}, a task that'
+                     '\n           the analysis leaves out (README.md).' for task in left_out))
+    se_checks = analysis / 'data/se_checks.csv'
+    if se_checks.is_file() and set(pd.read_csv(se_checks, usecols=['task']).task) != se_tasks:
+        raise ValueError('se_checks.csv covers other tasks than the scored standard errors of the catalog')
+    scan = analysis / 'data/access_command_scan.csv'
+    if scan.is_file():
+        stored = pd.read_csv(scan).set_index('model')
+        agent = runs[runs.agency.eq('agent')].groupby('model').size()
+        if stored.agent_runs.to_dict() != {**agent.to_dict(), 'pooled': int(agent.sum())}:
+            raise ValueError('access_command_scan.csv counts other constrained-agent runs than runs.csv')
+        facts['scan_commands'] = f'{int(stored.commands_scanned["pooled"]):,}'
+    return facts
+
+
+def fill(text: str, facts: dict) -> str:
+    """Put the counts of release_facts() into the {name} fields of a text."""
+    try:
+        return text.format_map(facts)
+    except KeyError as error:
+        raise ValueError(f'The analysis data give no count for the text field {error}') from None
+
+
+def task_rows(path: Path, tasks: set[str]) -> str:
+    """The rows of a per-task CSV file for the tasks of the analysis, with the line ends of the file. Every task
+    needs one row."""
+    source = path.read_bytes().decode('utf-8')
+    header, *rows = list(csv.reader(io.StringIO(source, newline='')))
+    column = header.index('task')
+    kept = [row for row in rows if row[column] in tasks]
+    if sorted(row[column] for row in kept) != sorted(tasks):
+        raise ValueError(f'{path.name} does not have one row for each task of the analysis')
+    text = io.StringIO()
+    csv.writer(text, lineterminator='\r\n' if '\r\n' in source else '\n').writerows([header, *kept])
+    return text.getvalue()
 
 
 def analysis_extras(analysis: Path) -> dict[str, Path]:
@@ -498,32 +587,35 @@ def main() -> None:
     parser.add_argument('--analysis', type=Path, default=ANALYSIS,
                         help='analysis selection with data/ and tables/; default: data/analysis/main')
     parser.add_argument('--check-only', action='store_true', help='validate export sources without writing an export')
-    parser.add_argument('--source-only', action='store_true', help='write only OUT_DIR/source/ and CONTENTS.txt')
+    parser.add_argument('--source-only', action='store_true', help='write only OUT_DIR/source/ and CONTENTS.txt (with the counts of --analysis)')
     parser.add_argument('--reuse-runs', type=Path,
                         help='copy the run archives from this runs/ folder of an earlier export (checked as when built)')
     args = parser.parse_args()
-    if args.source_only:
-        if args.out is None:
-            parser.error('OUT_DIR is required with --source-only')
-        print('source files', export_source(args.out.resolve()))
-        write_text(args.out.resolve() / 'CONTENTS.txt', CONTENTS)
-        return
-    if not args.check_only and args.out is None:
+    if args.out is None and (args.source_only or not args.check_only):
         parser.error('OUT_DIR is required unless --check-only is used')
     analysis = args.analysis.resolve()
     catalog = json.loads((analysis / 'data/catalog.json').read_text())
     runs = pd.read_csv(analysis / 'data/runs.csv', low_memory=False)
+    if set(catalog) != set(runs.task):
+        raise ValueError('catalog.json and runs.csv name different tasks')
+    facts = release_facts(analysis, runs, catalog)
+    contents = fill(CONTENTS, facts)
+    if args.source_only:
+        print('source files', export_source(args.out.resolve()))
+        write_text(args.out.resolve() / 'CONTENTS.txt', contents)
+        return
     from data_repository_reproduce import priced_runs
     priced_runs(runs, pd.read_csv(analysis / 'data/run_pricing.csv', low_memory=False))
     groups = validate_runs(runs)
-    if set(catalog) != set(runs.task):
-        raise ValueError('catalog.json and runs.csv name different tasks')
     csvs = sorted([*(analysis / 'data').glob('*.csv'), *(analysis / 'tables').glob('*.csv')])
     extras = analysis_extras(analysis)
     names = [p.name for p in csvs] + list(extras) + ['columns.csv']
     if len(set(names)) != len(names):
         raise ValueError('Duplicate analysis CSV filenames')
     check_columns(csvs)
+    columns = fill(COLUMNS.read_text(encoding='utf-8'), facts)
+    validation = (task_rows(extras['reference_validation.csv'], set(catalog))
+                  if 'reference_validation.csv' in extras else None)
     code = code_files(analysis)
     sources = []
     for task, entry in catalog.items():
@@ -564,8 +656,11 @@ def main() -> None:
     for csv_path in csvs:
         shutil.copyfile(csv_path, out / 'analysis' / csv_path.name)
     for name, source in extras.items():
-        shutil.copyfile(source, out / 'analysis' / name)
-    shutil.copyfile(COLUMNS, out / 'analysis/columns.csv')
+        if name == 'reference_validation.csv':
+            (out / 'analysis' / name).write_bytes(validation.encode('utf-8'))
+        else:
+            shutil.copyfile(source, out / 'analysis' / name)
+    write_text(out / 'analysis/columns.csv', columns)
     for task, entry in catalog.items():
         folder = out / 'tasks' / task
         folder.mkdir()
@@ -588,14 +683,15 @@ def main() -> None:
         shutil.copyfile(source, out / 'code' / name)
     (out / 'code' / 'requirements.txt').write_text(REQUIREMENTS)
     export_source(out)
-    write_text(out / 'CONTENTS.txt', CONTENTS)
+    write_text(out / 'CONTENTS.txt', contents)
     write_text(out / 'README.md', README.format(
-        runs=len(runs), doi=DOI, contents=CONTENTS, archives=len(done),
+        **facts, doi=DOI, contents=contents, archives=len(done),
         archive_mb=round(sum(d[2] for d in done) / 1e6), files=sum(d[4] for d in done),
         extracted_gb=sum(d[3] for d in done) / 1e9, hash_only=mapping.attrs['hash_only'],
         access_review_note=access_review_note(
             analysis, int(runs.get('access_review_status', pd.Series(dtype=str)).eq('pending_post_collection').sum()))))
-    write_text(out / '.zenodo.json', json.dumps(ZENODO, indent=2, ensure_ascii=False) + '\n')
+    zenodo = dict(ZENODO, description=fill(ZENODO['description'], facts))
+    write_text(out / '.zenodo.json', json.dumps(zenodo, indent=2, ensure_ascii=False) + '\n')
     print('runs', sum(d[1] for d in done), 'archives MB', round(sum(d[2] for d in done) / 1e6, 1),
           'extracted GB', round(sum(d[3] for d in done) / 1e9, 2))
 

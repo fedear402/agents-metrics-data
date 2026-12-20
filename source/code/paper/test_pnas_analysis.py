@@ -114,17 +114,38 @@ def tolerance_outcome(runs):
 def test_complete_six_model_design(actual):
     runs,_=actual
     p.validate_design(runs)
-    assert runs.groupby('model').size().eq(7200).all()
-    assert runs.groupby(['model','agency']).size().eq(2400).all()
-    # 39,900 successes inside the tolerances; the alternative check turns 393 of them into silent failures.
+    assert runs.task.nunique()==39
+    assert runs.groupby('model').size().eq(7020).all()
+    assert runs.groupby(['model','agency']).size().eq(2340).all()
+    # 38,865 successes inside the tolerances; the alternative check turns 67 of them into silent failures.
     before,hit=tolerance_outcome(runs)
-    assert before.y.sum()==39900
-    assert hit.sum()==393
-    assert runs.y.sum()==39507
+    assert before.y.sum()==38865
+    assert hit.sum()==67
+    assert runs.y.sum()==38798
     assert runs.loc[hit,'failure_category'].eq('Silent failure').all()
     broken=runs.copy()
     broken.loc[0,'rep']=11
     with pytest.raises(ValueError,match='repetitions'):
+        p.validate_design(broken)
+
+
+def test_excluded_task_is_absent_from_the_analysis_data(actual):
+    # Decision record 2026-12-19_iv2sls-task-removed.md: the task leaves the sample, the stored records stay.
+    import json
+    runs,reg=actual
+    assert p.six.EXCLUDED_TASKS==('iv2sls_robust',)
+    for name in ('runs','run_pricing','term_checks','se_checks','alternative_checks','rescoring_audit'):
+        frame=pd.read_csv(p.OUT/f'data/{name}.csv',low_memory=False)
+        tasks=frame.task if 'task' in frame else frame.position_id.map(runs.set_index('position_id').task)
+        assert tasks.notna().all() and not tasks.isin(p.six.EXCLUDED_TASKS).any(),name
+    assert not set(p.six.EXCLUDED_TASKS)&set(json.loads((p.OUT/'data/catalog.json').read_text()))
+    assert reg.effective_tasks.eq(39).all()
+    snapshot=json.loads((p.OUT/'data/snapshot.json').read_text())
+    assert snapshot['excluded_tasks']==['iv2sls_robust'] and snapshot['source_tasks']==39
+    # The source of the two-model analysis keeps the task.
+    assert 'iv2sls_robust' in set(pd.read_csv(p.OLD/'data/runs.csv',usecols=['task']).task)
+    broken=pd.concat([runs,runs.head(1).assign(task='iv2sls_robust')],ignore_index=True)
+    with pytest.raises(ValueError):
         p.validate_design(broken)
 
 
@@ -143,17 +164,21 @@ def test_all_contrasts_equal_direct_balanced_cells(actual):
 
 
 def test_original_models_match_established_analysis(actual):
-    # The two-model analysis has no alternative check, so the match holds for the outcome before it.
+    # The two-model analysis has no alternative check, so the match holds for the outcome before it. It has
+    # 40 tasks, so its runs are compared in the tasks of the sample and its contrasts on the collected runs.
     runs,reg=actual
     before,_=tolerance_outcome(runs)
-    old_runs=pd.read_csv(p.OLD/'data/runs.csv',usecols=['position_id','record_path','y','failure_category'])
+    old_runs=p.six.drop_excluded(pd.read_csv(p.OLD/'data/runs.csv',usecols=['task','position_id','record_path','y','failure_category']))
     selected=before[before.model.isin(['sonnet','luna'])].set_index('position_id')
+    assert len(selected)==len(old_runs)==2*p.six.RUNS_PER_MODEL
     for row in old_runs.itertuples():
         assert selected.loc[row.position_id,'record_path']==row.record_path
         assert selected.loc[row.position_id,'y']==row.y
         assert selected.loc[row.position_id,'failure_category']==row.failure_category
     old=pd.read_csv(p.OLD/'tables/regression_contrasts.csv').set_index(['model','contrast'])
-    recomputed,diff=p.regression_contrasts(before)
+    collected,_=p.collected_sources()
+    assert collected.task.nunique()==p.six.COLLECTED_TASKS
+    recomputed,diff=p.regression_contrasts(collected)
     assert diff<=1e-6
     new=recomputed[recomputed.model.isin(['sonnet','luna'])].set_index(['model','contrast'])
     for col in ('estimate_pp','se_cr1_pp','p_wcb'):
@@ -172,19 +197,24 @@ def test_current_cost_missingness_and_macro_totals(actual):
     missing=data[data.cost_usd.isna()]
     assert len(missing)==1
     assert missing.model.iloc[0]=='luna6'
-    assert data.groupby('agency').size().eq(14400).all()
+    assert data.groupby('agency').size().eq(14040).all()
     n=json.loads((p.OUT/'data/numbers.json').read_text())['macros']
-    assert n['numRunsTotal']=='43,200'
-    assert n['numRunsPerArm']=='7,200'
+    assert n['numRunsTotal']=='42,120'
+    assert n['numRunsPerArm']=='7,020'
     assert n['numModels']=='6'
-    assert n['numPricedRuns']=='43,199'
+    assert n['numTasks']=='39' and n['numClusterDf']=='38'
+    assert n['numPricedRuns']=='42,119'
+    # Hand audit without the 30 audited runs of the excluded task (9 of them silent failures).
+    assert n['numAuditRuns']=='1,066' and n['numAuditSilentRuns']=='242'
+    assert (n['numDatasets'],n['numSharedDatasetsWord'],n['numSharedDatasetTasks'],n['numOwnDatasetTasks'])==('32','five','12','27')
+    assert (n['numSeScoredTasks'],n['numSeScoredValues'])==('8','14')
     for agency,label in p.AGENCY_TAGS.items():
         q=data[data.agency.eq(agency)]
         assert n['numAll'+label]==p.fixed(100*q.primary.mean(),1)
         assert n['numAllCps'+label]==p.fixed(p.cost_per_success(q),4)
 
 
-def test_luna_six_stata_agent_resource_accuracy_uses_all_800_runs(actual,monkeypatch):
+def test_luna_six_stata_agent_resource_accuracy_uses_all_780_runs(actual,monkeypatch):
     runs,_=actual
     pricing=pd.read_csv(p.OUT/'data/run_pricing.csv')
     data=runs.merge(pricing[['record_path','cost_usd']],on='record_path',validate='one_to_one')
@@ -192,7 +222,7 @@ def test_luna_six_stata_agent_resource_accuracy_uses_all_800_runs(actual,monkeyp
     monkeypatch.setattr(p.six.ppc,'PLATFORMS',['stata'])
     monkeypatch.setattr(p.six.ppc,'AGENCIES',['agent'])
     point=p.six.resource_points(data,'cost_usd').iloc[0]
-    assert point.runs==800
-    assert point.observed==799
-    # 88.75 percent inside the tolerances; the alternative check fails 18 iv2sls_robust HC0 runs and 1 arima_forecast run.
-    assert point.success_pct==86.375
+    assert point.runs==780
+    assert point.observed==779
+    # 690 runs inside the tolerances; the alternative check fails 1 arima_forecast run.
+    assert point.success_pct==pytest.approx(100*689/780)

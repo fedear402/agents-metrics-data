@@ -17,14 +17,18 @@ BASE = ROOT / 'quality_reports/audits/2026-10-21_pnas-six-models/work/baseline/p
 
 def test_numerical_source_rejects_an_incomplete_sample(tmp_path, monkeypatch):
     monkeypatch.setattr(b, 'ANALYSIS', tmp_path)
-    (tmp_path / 'numbers.tex').write_text(r'\newcommand{\numRunsTotal}{14,400}')
-    with pytest.raises(ValueError, match='43,200'):
+    design = (r'\newcommand{\numTasks}{39}' r'\newcommand{\numModels}{6}' r'\newcommand{\numRepetitions}{10}')
+    (tmp_path / 'numbers.tex').write_text(design + r'\newcommand{\numRunsTotal}{14,400}')
+    with pytest.raises(ValueError, match='42,120'):
+        b.load_numbers()
+    (tmp_path / 'numbers.tex').write_text(r'\newcommand{\numRunsTotal}{42,120}')
+    with pytest.raises(ValueError, match='design count'):
         b.load_numbers()
 
 
 def test_numerical_source_rejects_duplicate_definitions(tmp_path, monkeypatch):
     monkeypatch.setattr(b, 'ANALYSIS', tmp_path)
-    (tmp_path / 'numbers.tex').write_text(r'\newcommand{\numRunsTotal}{43,200}' * 2)
+    (tmp_path / 'numbers.tex').write_text(r'\newcommand{\numRunsTotal}{42,120}' * 2)
     with pytest.raises(ValueError, match='Duplicate'):
         b.load_numbers()
 
@@ -34,8 +38,9 @@ def test_table_includes_each_model_and_the_full_sample():
     for model in b.MODEL_ORDER:
         for head in b.TABLE_HEADS[model][:2]:
             assert head in text
-    assert '43,200' in text
-    assert text.count('7,200') == 6
+    assert '42,120' in text
+    assert text.count('7,020') == 6
+    assert 'Tasks (clusters) & ' + ' & '.join(['39'] * 7) in text
     assert '(7)' in text
 
 
@@ -46,7 +51,7 @@ def test_all_active_placeholders_have_generated_values():
     text += (ROOT / 'paper/pnas/submission/cover_letter.md').read_text()
     filled = b.fill_placeholders(text, numbers)
     assert '{{num' not in filled
-    assert numbers['numRunsTotal'] == '43,200'
+    assert numbers['numRunsTotal'] == '42,120'
     assert numbers['numModels'] == '6'
 
 
@@ -71,6 +76,9 @@ def test_figure_denominators_follow_the_selected_sample():
 def test_citations_structure_and_opening_paragraph_are_preserved():
     before = (BASE / 'human_pnas.md').read_text()
     after = (ROOT / 'paper/pnas/human_pnas.md').read_text()
+    # The front matter stops the heading tool (number-headings.cjs), because nber_parts() and pandoc read the headings.
+    assert after.startswith(b.HEADINGS_OFF)
+    after = after.removeprefix(b.HEADINGS_OFF)
     # Raul's Overleaf edit of 2026-10-25 puts the cost heading in sentence case.
     # The 2026-10-29 review fixes rename the Methods heading, which repeated the Results heading.
     assert [h.replace('Cost and Runtime', 'Cost and runtime')
@@ -97,6 +105,11 @@ def test_citations_structure_and_opening_paragraph_are_preserved():
     # 2026-10-27 (commit 0ede81c) drops the brain-imaging sentence, the only citation of eklund2016cluster.
     cited = [key for key in re.findall(r'@[A-Za-z][A-Za-z0-9_-]+', before)
              if key not in ('@callaway2021did', '@eklund2016cluster')]
+    # Fede removed the Cadences citation of the conclusion on 2026-12-19: the report says nothing on researchers.
+    # Its other citation, in the introduction, stays.
+    last = len(cited) - 1 - cited[::-1].index('@anthropic2026cadences')
+    assert cited.count('@anthropic2026cadences') == 2
+    del cited[last]
     # The 2026-10-29 review fixes add Bertran, Fogliato, and Wu (PNAS 2026).
     assert cited == [key for key in re.findall(r'@[A-Za-z][A-Za-z0-9_-]+', after) if key != '@bertran2026manyai']
     assert re.findall(r'(?s)<!--.*?-->', before) == re.findall(r'(?s)<!--.*?-->', after)
@@ -116,33 +129,35 @@ def test_citations_structure_and_opening_paragraph_are_preserved():
                       'assistant or, more recently, to large language models (LLMs).'),
                      # Federico's answers to the 2026-10-28 reviews (2026-10-29).
                      ('question, economists frequently', 'question, social scientists frequently'),
-                     ('code in Stata, R, or Python', 'code in Stata (a statistics package), R, or Python'),
+                     # 'code in Stata (a statistics package), R, or Python' of 2026-10-29 went back to
+                     # 'code in Stata, R, or Python' on Fede's request of 2026-12-19.
                      ('very clearly established', 'clearly established'),
                      ('coding, these may introduce', 'coding, LLMs may introduce')]:
         opening = opening.replace(old, new)
     assert opening == after.strip().split('\n\n')[0]
 
 
-# Raul's abstract of 2026-10-30 (Overleaf commit f64e09e), with number variables in place of the values.
+# Raul's abstract of 2026-10-30 (Overleaf commit f64e09e), with number variables in place of the values, cut from
+# 226 to 199 words on Fede's request of 2026-12-19 for the 200-word limit of JRSS Series A.
 RAUL_ABSTRACT = (
-    "We study how large language models write the code for statistical and econometric analysis. We assign "
-    "{{numModelsWord}} major models 40 different tasks in Stata, R, and Python, with different _prompts_ and "
-    "different degrees of _agency_. The _prompt_ is either only the statement of the task or a prompt that has a "
-    "related code example. The least agentic version, the _chatbot_, just writes the code, and a more agentic "
-    "version can run and revise its code and decide when to stop. We find that more agency raises success from "
-    "{{numPooledChatbotRounded}} to {{numPooledAgentRounded}} percent. Letting the chatbot revise its script "
-    "achieves most of this gain. The example and the language matter more for the chatbot than for the agent, "
-    "which also narrows the differences between models. An agent's runs cost {{numAllMeanCostAgencyRatio}} times "
-    "as much as chatbot runs, and the cost of an additional correct answer ranges from "
-    "\\${{numIncrementalCpsLunaSix}} to \\${{numIncrementalCpsOpus}}, depending on the model. The agent removes "
-    "almost all _loud_ failures, which occur when the script does not run or does not return every result. On the"
-    " other hand, it removes only about half of the _silent_ failures, those in which the script runs but returns"
-    " a wrong value. As a result, most of the failures that remain are silent, so researchers who use AI agents "
-    "still need to check the code, even when it seems to work.")
+    "We study how large language models write the code for statistical and econometric analysis. We "
+    "assign {{numModelsWord}} major models {{numTasks}} tasks in Stata, R, and Python, with different "
+    "_prompts_ and degrees of _agency_. The _prompt_ is either only the task statement or one with a "
+    "related code example. The _chatbot_ just writes the code, and the _agent_ can run and revise its "
+    "code and decide when to stop. More agency raises success from {{numPooledChatbotRounded}} to "
+    "{{numPooledAgentRounded}} percent. Letting the chatbot revise its script achieves most of this "
+    "gain. The example and the language matter more for the chatbot than for the agent, which narrows "
+    "the differences between models. An agent's runs cost {{numAllMeanCostAgencyRatio}} times as much as "
+    "chatbot runs, and the cost of an additional correct answer ranges from "
+    "\\${{numIncrementalCpsLunaSix}} to \\${{numIncrementalCpsOpus}}. The agent removes almost all _loud_ "
+    "failures, which occur when the script does not run or does not return every result. It removes only "
+    "about half of the _silent_ failures, those in which the script runs but returns a wrong value. Most "
+    "of the failures that remain are silent, so researchers who use AI agents still need to check the "
+    "code, even when it seems to work.")
 
 
 def test_abstract_is_the_authors_text():
-    # Raul's abstract of 2026-10-27 (Overleaf commit 5d7b778). Only the authors change it.
+    # Only the authors change the abstract.
     text = (ROOT / 'paper/pnas/draft_pnas.md').read_text()
     abstract = re.search(r'(?ms)^abstract: \|\n(.*?)^acknowledgements:', text).group(1)
     assert abstract == '  ' + RAUL_ABSTRACT + '\n'

@@ -262,6 +262,14 @@ analysis retained
     assert "analysis retained" in cleaned
 
 
+def sample_task_count() -> int:
+    """The number of tasks in the analysis sample that the site shows."""
+    import json
+
+    catalog = Path(__file__).resolve().parents[3] / "data/analysis/six_models/data/catalog.json"
+    return len(json.loads(catalog.read_text(encoding="utf-8")))
+
+
 def test_generated_run_traces_contain_no_private_markers() -> None:
     trace_paths = sorted(
         path
@@ -269,7 +277,7 @@ def test_generated_run_traces_contain_no_private_markers() -> None:
         for path in (build_run_traces.TRACE_DIR / model_id).glob("*.js")
     )
 
-    assert len(trace_paths) == 40 * len(build_run_traces.MODEL_CONFIG)
+    assert len(trace_paths) == sample_task_count() * len(build_run_traces.MODEL_CONFIG)
     for path in trace_paths:
         import json
         # The exact saved prompt and answer may name the configured interpreter.
@@ -297,7 +305,7 @@ def test_generated_run_traces_contain_no_license_identifiers() -> None:
         for path in (build_run_traces.TRACE_DIR / model_id).glob("*.js")
     )
 
-    assert len(trace_paths) == 40 * len(build_run_traces.MODEL_CONFIG)
+    assert len(trace_paths) == sample_task_count() * len(build_run_traces.MODEL_CONFIG)
     for path in trace_paths:
         text = path.read_text(encoding="utf-8")
         assert re.search(r"Serial number:\s*[0-9]{4,}", text) is None, path

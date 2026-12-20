@@ -18,7 +18,7 @@ Three capabilities:
   is therefore measured, not price-table math (per the operational-numbers rule).
 
 Key resolution handles the Claude-Code subprocess env scrub: ``OPENROUTER_API_KEY``
-from the environment first, then the macOS keychain item ``openrouter-api-key``.
+from the environment first, then the macOS keychain item ``openrouter-general``.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from typing import Any
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 KEY_URL = "https://openrouter.ai/api/v1/key"
-KEYCHAIN_SERVICE = "openrouter-api-key"
+KEYCHAIN_SERVICE = "openrouter-general"
 
 DEFAULT_CALL_TIMEOUT = 300  # seconds per API call (network read cap)
 MAX_RETRIES = 4  # bounded backoff on 429/5xx/transport errors

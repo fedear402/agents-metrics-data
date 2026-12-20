@@ -147,8 +147,8 @@ def test_public_bundle_contains_only_paper_results(
     assert set(traces["models"]) == set(SIX_MODELS)
     assert not (out_dir / "run-traces/deepseek").exists()
     tasks = json.loads((out_dir / "tasks/_index.json").read_text())
-    assert len(tasks) == 40
     catalog = json.loads((build_public_site.REPO_ROOT / "data/analysis/six_models/data/catalog.json").read_text())
+    assert len(tasks) == len(catalog)
     assert {task["id"] for task in tasks} == set(catalog)
     assert {p.name for p in (out_dir / "tasks").iterdir() if p.is_dir()} == {task["slug"] for task in tasks}
     for model in SIX_MODELS:
@@ -211,6 +211,6 @@ def test_bundle_rejects_historical_task_payload_before_replacement(tmp_path: Pat
     monkeypatch.setattr(build_public_site, "SITE_DIR", site)
     monkeypatch.setattr(build_public_site, "COPY_DIRS", ("tasks",))
     out = tmp_path / "bundle"
-    with pytest.raises(ValueError, match="forty-task main selection"):
+    with pytest.raises(ValueError, match="main selection of the analysis catalog"):
         build_public_site.build(out, "20260922-1")
     assert not out.exists()

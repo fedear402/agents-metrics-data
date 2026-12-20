@@ -43,9 +43,13 @@ SAME_VALUE = 1e-6
 def data_path(task: dict) -> Path:
     """The task input file. Catalog paths are absolute on the build machine; elsewhere they resolve from data/."""
     path = Path(task['data_path'])
-    if path.is_file():
-        return path
-    return ROOT.joinpath(*path.parts[path.parts.index('data'):])
+    if 'data' in path.parts:
+        # Prefer the file under this root. A path recorded under another spelling of the root (~/LOCAL) is a
+        # file on a case-insensitive disk, and build() could not give it relative to ROOT.
+        local = ROOT.joinpath(*path.parts[path.parts.index('data'):])
+        if local.is_file():
+            return local
+    return path
 
 
 def ols(X, y, w=None):
@@ -789,6 +793,9 @@ def build(out: Path = OUT) -> dict:
     accepted = accepted_values(spec, catalog)
     tasks, dropped = {}, []
     for name, func in TASKS.items():
+        if name not in catalog:
+            # A task outside the analysis sample (six_models.EXCLUDED_TASKS) has no catalog entry and no check.
+            continue
         cat = catalog[name]
         path = data_path(cat)
         ref, alts, notes = func(cat, pd.read_csv(path))

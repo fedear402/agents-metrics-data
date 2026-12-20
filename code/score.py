@@ -24,7 +24,7 @@ The primary outcome (a run is a success when every check passes):
 2. Estimates. Each estimand passes when |value - reference| <= max(0.01 * |reference|, 0.005). Counts
    (cooks_distance observation ids; accepts_zero and unbounded in broad_ar_confidence_set) must be equal
    integers. A boolean value fails.
-3. Standard errors. In the nine tasks with se_scored in scoring_spec.json, each listed term must report a
+3. Standard errors. In each task of tasks/ with se_scored in scoring_spec.json, each listed term must report a
    standard error within rel_tol (plus abs_floor) of one accepted value. A token with k >= 4 decimal places
    gets the rounding allowance 0.5 * 10^-k.
 4. Wrong-method alternatives. A passing estimate or standard error fails when it is closer to a listed
